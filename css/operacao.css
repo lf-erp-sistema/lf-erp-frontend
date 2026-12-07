@@ -94,10 +94,7 @@
 /* A venda abre o fluxo de atendimento. Os demais atalhos formam uma lista de consultas. */
 @media screen and (min-width: 1101px) {
   .operation-start__grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .operation-action:nth-child(-n + 2) {
-    grid-column: span 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media screen and (max-width: 600px) {
@@ -122,4 +119,33 @@
   .operation-action:last-child { border-bottom: 0; border-radius: 0 0 var(--component-radius) var(--component-radius); }
   .operation-action__copy { gap: 2px; }
   .operation-action__icon { flex-shrink: 0; }
+}
+
+/* Leitura das listas operacionais */
+.data-table :is(th, td).amount-col { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table .phone-col { white-space: nowrap; }
+.stock-normal { color: var(--text-muted); font-weight: 600; }
+.table-primary .supplier-history { display: block; width: fit-content; }
+.stock-finance { margin: -8px 0 16px; }
+.stock-finance summary { width: fit-content; padding: 8px 0; cursor: pointer; color: var(--text-soft); font-weight: 600; }
+.stock-finance .est-kpi-strip { margin: 4px 0 0; }
+#pdvFinalizarBtn:disabled { background: var(--surface-2); color: var(--text-muted); border-color: var(--border); box-shadow: none; }
+.pdv-cat-chips select.pdv-cat-chip { width: auto; max-width: 100%; }
+
+.sidebar.expanded .sidebar__nav { overflow-y: auto; min-height: 0; }
+.sidebar.expanded .nav-group__menu {
+  position: static; min-width: 0; gap: 2px; margin: 3px 0 6px 15px;
+  padding: 0 0 0 8px; background: transparent; border: 0; border-left: 1px solid var(--sidebar-border);
+  border-radius: 0; box-shadow: none;
+}
+@media (max-width: 600px) {
+  #estoqueContainer .est-kpi-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #estoqueContainer .est-kpi-item { min-width: 0; }
+  .stock-finance .est-kpi-item:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 640px) {
+  .dash-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .dash-month-nav-group { flex: 0 1 auto; }
+  .dash-toolbar__right { margin-left: auto; flex-wrap: wrap; }
 }

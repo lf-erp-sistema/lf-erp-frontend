@@ -321,7 +321,7 @@
 
             <!-- Cadastros -->
             <div class="nav-group" data-group="cadastros">
-              <button class="nav-group__toggle" type="button" title="Cadastros">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Cadastros">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-database"></i></span>
                   <span class="nav-item__label">Cadastros</span>
@@ -337,7 +337,7 @@
 
             <!-- Movimentacoes -->
             <div class="nav-group" data-group="movimentacoes">
-              <button class="nav-group__toggle" type="button" title="Movimentações">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Movimentações">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-arrow-right-arrow-left"></i></span>
                   <span class="nav-item__label">Movimentações</span>
@@ -355,7 +355,7 @@
 
             <!-- Financeiro -->
             <div class="nav-group" data-group="financeiro">
-              <button class="nav-group__toggle" type="button" title="Financeiro">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Financeiro">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-wallet"></i></span>
                   <span class="nav-item__label">Financeiro</span>
@@ -374,7 +374,7 @@
 
             <!-- Fiscal e Documentos -->
             <div class="nav-group" data-group="fiscal">
-              <button class="nav-group__toggle" type="button" title="Fiscal &amp; Docs">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Fiscal &amp; Docs">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-file-invoice"></i></span>
                   <span class="nav-item__label">Fiscal &amp; Docs</span>
@@ -390,7 +390,7 @@
 
             <!-- Relatorios e BI -->
             <div class="nav-group" data-group="relatorios">
-              <button class="nav-group__toggle" type="button" title="Relatórios &amp; BI">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Relatórios &amp; BI">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-chart-bar"></i></span>
                   <span class="nav-item__label">Relatórios &amp; BI</span>
@@ -406,7 +406,7 @@
 
             <!-- Comercial -->
             <div class="nav-group" data-group="comercial">
-              <button class="nav-group__toggle" type="button" title="Comercial">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Comercial">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-handshake"></i></span>
                   <span class="nav-item__label">Comercial</span>
@@ -424,7 +424,7 @@
 
             <!-- Assistência Técnica — visível apenas para empresas com o feature habilitado -->
             <div class="nav-group" data-group="assistencia-tecnica" style="display:none">
-              <button class="nav-group__toggle" type="button" title="Assistência Técnica">
+              <button class="nav-group__toggle" type="button" aria-expanded="false" title="Assistência Técnica">
                 <span class="nav-group__left">
                   <span class="nav-item__icon"><i class="fa-solid fa-mobile-screen-button"></i></span>
                   <span class="nav-item__label">Assistência Técnica</span>
@@ -696,12 +696,10 @@
                 <article class="kpi-card" data-widget="kpi-faturamento">
                   <div class="kpi-card__icon"><i class="fa-solid fa-sack-dollar"></i></div>
                   <div class="kpi-card__content">
-                    <span>Faturamento</span>
+                    <span>Entradas de caixa</span>
                     <strong id="kpiFaturamento">R$ 0,00</strong>
-                    <span id="kpiFaturamentoTrend" class="kpi-trend"></span>
                     <small id="kpiFaturamentoMeta">Carregando...</small>
                   </div>
-                  <div id="kpiFaturamentoSparkline" class="kpi-sparkline"></div>
                 </article>
 
                 <article class="kpi-card" data-widget="kpi-vendas">
@@ -713,6 +711,7 @@
                     <small id="kpiVendasInfo">Carregando...</small>
                     <small id="kpiTicketMedio" class="kpi-ticket"></small>
                   </div>
+                  <div id="kpiVendasSparkline" class="kpi-sparkline" aria-hidden="true"></div>
                 </article>
 
                 <article class="kpi-card" data-widget="kpi-receber">
@@ -738,7 +737,7 @@
                 <article class="kpi-card" data-widget="kpi-estoque">
                   <div class="kpi-card__icon"><i class="fa-solid fa-boxes-stacked"></i></div>
                   <div class="kpi-card__content">
-                    <span>Estoque</span>
+                    <span>Unidades em estoque</span>
                     <strong id="kpiEstoque">0</strong>
                     <small id="kpiEstoqueInfo">Carregando...</small>
                   </div>
@@ -759,8 +758,8 @@
                 <article class="panel-card" data-widget="panel-top-produtos">
                   <div class="panel-card__header">
                     <div>
-                      <h3>Top produtos</h3>
-                      <p>Mais vendidos no período</p>
+                      <h3>Produtos mais vendidos</h3>
+                      <p>No período selecionado</p>
                     </div>
                   </div>
                   <div id="dashboardTopProdutos" class="panel-card__body empty-state">

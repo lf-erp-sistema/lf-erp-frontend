@@ -111,36 +111,37 @@ export function makeSortable(table) {
   if (!table || table._sortInited) return;
   table._sortInited = true;
   const ths = [...table.querySelectorAll('thead th')];
-  if (!ths.length) return;
+  if (!ths.length || ths.some(th => th.matches('[data-sort-col], [data-sort], [data-sort-key], [data-hist-sort]'))) return;
+  const dateBR = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+  const normalizeDate = value => value.replace(dateBR, '$3-$2-$1');
+  const numeric = /^-?(?:R\$\s*)?-?\d+(?:\.\d{3})*(?:,\d+)?%?$/;
+  const numberBR = value => Number(value.replace(/R\$|\s|\.|%/g, '').replace(',', '.'));
   let sortCol = -1, sortAsc = true;
   ths.forEach((th, i) => {
-    if (!th.textContent.trim() || th.classList.contains('no-sort')) return;
+    const label = th.textContent.trim();
+    if (!label || label === 'Ações' || th.classList.contains('no-sort') || th.querySelector('input, button')) return;
+    th.tabIndex = 0;
+    th.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      th.click();
+    });
     th.classList.add('th-sortable');
     th.addEventListener('click', () => {
       const tbody = table.querySelector('tbody');
       if (!tbody) return;
       if (sortCol === i) { sortAsc = !sortAsc; } else { sortCol = i; sortAsc = true; }
-      ths.forEach(h => h.removeAttribute('data-sort-dir'));
+      ths.forEach(h => { h.removeAttribute('data-sort-dir'); h.removeAttribute('aria-sort'); });
+      th.setAttribute('aria-sort', sortAsc ? 'ascending' : 'descending');
       th.setAttribute('data-sort-dir', sortAsc ? 'asc' : 'desc');
       const rows = [...tbody.querySelectorAll('tr')].filter(r => r.cells.length > 1);
       rows.sort((a, b) => {
         const av = a.cells[i]?.dataset.sortVal ?? a.cells[i]?.textContent.trim() ?? '';
         const bv = b.cells[i]?.dataset.sortVal ?? b.cells[i]?.textContent.trim() ?? '';
-        const parseBRL = s => parseFloat(s.replace(/[^\d,]/g, '').replace(',', '.'));
-        const an = parseBRL(av), bn = parseBRL(bv);
         let cmp;
-        if (!isNaN(an) && !isNaN(bn)) {
-          cmp = an - bn;
-        } else {
-          const dm = /^(\d{2})\/(\d{2})\/(\d{4})/;
-          const am = av.match(dm), bm = bv.match(dm);
-          if (am && bm) {
-            const ad = `${am[3]}${am[2]}${am[1]}`, bd = `${bm[3]}${bm[2]}${bm[1]}`;
-            cmp = ad < bd ? -1 : ad > bd ? 1 : 0;
-          } else {
-            cmp = av.localeCompare(bv, 'pt-BR', { sensitivity: 'base' });
-          }
-        }
+        if (dateBR.test(av) && dateBR.test(bv)) cmp = normalizeDate(av).localeCompare(normalizeDate(bv));
+        else if (numeric.test(av) && numeric.test(bv)) cmp = numberBR(av) - numberBR(bv);
+        else cmp = av.localeCompare(bv, 'pt-BR', { sensitivity: 'base', numeric: true });
         return sortAsc ? cmp : -cmp;
       });
       rows.forEach(r => tbody.appendChild(r));

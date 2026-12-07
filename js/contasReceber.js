@@ -437,6 +437,13 @@ function abrirModalBaixaLote(ids) {
   });
 }
 
+function resumoSelecao() {
+  const n = state.selecionadas.size;
+  const total = state.contas.reduce((soma, conta) =>
+    state.selecionadas.has(String(conta.id)) ? soma + Number(conta.valor || 0) : soma, 0);
+  return `${n} ${n === 1 ? 'título selecionado' : 'títulos selecionados'} · ${formatCurrency(total)}`;
+}
+
 function _atualizarBarraLote() {
   const bar = document.getElementById('crLoteBar');
   if (!bar) return;
@@ -447,7 +454,7 @@ function _atualizarBarraLote() {
   } else {
     bar.style.display = 'flex';
     const span = document.getElementById('crLoteCount');
-    if (span) span.textContent = `${n} conta${n !== 1 ? 's' : ''} selecionada${n !== 1 ? 's' : ''}`;
+    if (span) span.textContent = resumoSelecao();
   }
   // sync individual checkboxes
   document.querySelectorAll('.cr-check-item').forEach(chk => {
@@ -792,25 +799,25 @@ function render() {
         <div class="cl-tb-kpi-item">
           <span class="cl-tb-kpi-lbl">Total de títulos</span>
           <span class="cl-tb-kpi-val">${formatCurrency(state.resumo.total)}</span>
-          <span style="font-size:.7rem;color:var(--text-muted)">${state.totalRegistros || state.contas.length} registro(s)</span>
+          <span style="font-size:.7rem;color:var(--text-muted)">${state.totalRegistros || state.contas.length} ${(state.totalRegistros || state.contas.length) === 1 ? 'registro' : 'registros'}</span>
         </div>
         <div class="cl-tb-kpi-sep"></div>
         <div class="cl-tb-kpi-item">
           <span class="cl-tb-kpi-lbl">Pendentes</span>
           <span class="cl-tb-kpi-val cl-tb-kpi-warn">${formatCurrency(state.resumo.total_pendente)}</span>
-          <span style="font-size:.7rem;color:var(--text-muted)">${Number(state.resumo.qtd_pendente || 0)} título(s)</span>
+          <span style="font-size:.7rem;color:var(--text-muted)">${Number(state.resumo.qtd_pendente || 0)} ${Number(state.resumo.qtd_pendente) === 1 ? 'título' : 'títulos'}</span>
         </div>
         <div class="cl-tb-kpi-sep"></div>
         <div class="cl-tb-kpi-item">
           <span class="cl-tb-kpi-lbl">Atrasados</span>
           <span class="cl-tb-kpi-val cl-tb-kpi-danger">${formatCurrency(state.resumo.total_atrasado)}</span>
-          <span style="font-size:.7rem;color:var(--text-muted)">${Number(state.resumo.qtd_atrasado || 0)} título(s)</span>
+          <span style="font-size:.7rem;color:var(--text-muted)">${Number(state.resumo.qtd_atrasado || 0)} ${Number(state.resumo.qtd_atrasado) === 1 ? 'título' : 'títulos'}</span>
         </div>
         <div class="cl-tb-kpi-sep"></div>
         <div class="cl-tb-kpi-item">
           <span class="cl-tb-kpi-lbl">Recebidos</span>
           <span class="cl-tb-kpi-val cl-tb-kpi-ok">${formatCurrency(state.resumo.total_pago)}</span>
-          <span style="font-size:.7rem;color:var(--text-muted)">${Number(state.resumo.qtd_pago || 0)} título(s)</span>
+          <span style="font-size:.7rem;color:var(--text-muted)">${Number(state.resumo.qtd_pago || 0)} ${Number(state.resumo.qtd_pago) === 1 ? 'título' : 'títulos'}</span>
         </div>
       </div>
 
@@ -936,23 +943,9 @@ function render() {
       </div>` : ''}
     </section>
 
-    <div class="cr-sticky-bar">
-      <span><i class="fa-regular fa-clock" style="font-size:.85rem"></i> Pendentes <strong>${formatCurrency(state.resumo.total_pendente)}</strong></span>
-      <span class="cr-sticky-bar__sep">|</span>
-      <span class="cr-sticky-bar--vermelho"><i class="fa-solid fa-circle-xmark" style="font-size:.85rem"></i> Atrasados <strong>${formatCurrency(state.resumo.total_atrasado)}</strong></span>
-      <span class="cr-sticky-bar__sep">|</span>
-      <span class="cr-sticky-bar--verde"><i class="fa-solid fa-circle-check" style="font-size:.85rem"></i> Recebidos <strong>${formatCurrency(state.resumo.total_pago)}</strong></span>
-      <span class="cr-sticky-bar__sep">|</span>
-      <span>Total <strong>${formatCurrency(state.resumo.total)}</strong></span>
-      <span class="cr-sticky-bar__note">
-        <i class="fa-solid fa-circle-info"></i>
-        Valores recebidos só entram no Fluxo de Caixa após baixa/pagamento.
-      </span>
-    </div>
-
     <div class="cr-lote-bar" id="crLoteBar" style="display:${state.selecionadas.size > 0 ? 'flex' : 'none'}">
       <i class="fa-solid fa-check-double"></i>
-      <span id="crLoteCount">${state.selecionadas.size} conta${state.selecionadas.size !== 1 ? 's' : ''} selecionada${state.selecionadas.size !== 1 ? 's' : ''}</span>
+      <span id="crLoteCount" aria-live="polite">${resumoSelecao()}</span>
       <button class="btn btn-success btn-sm" type="button" id="btnBaixarLote">
         <i class="fa-solid fa-check"></i> Baixar selecionadas
       </button>
@@ -1590,7 +1583,7 @@ function bindEventos() {
   }, 250);
   busca?.addEventListener('input', debouncedBusca);
 
-  document.querySelectorAll('th[data-sort-col]').forEach(th => {
+  document.querySelectorAll('#contasReceberContainer th[data-sort-col]').forEach(th => {
     th.addEventListener('click', async () => {
       const col = th.dataset.sortCol;
       if (state.ordem === col) {
@@ -2775,7 +2768,7 @@ function getDiasAtrasoHtml(status, dataVencimento) {
   if (isNaN(venc.getTime())) return '';
   const dias = Math.round((hoje.getTime() - venc.getTime()) / 86400000);
   if (dias <= 0) return '';
-  return `<small class="cr-dias-atraso">${dias} dia(s)</small>`;
+  return `<small class="cr-dias-atraso">${dias} ${dias === 1 ? 'dia' : 'dias'}</small>`;
 }
 
 function getVencimentoInfo(dataVencimento) {
@@ -2792,11 +2785,11 @@ function getVencimentoInfo(dataVencimento) {
   const diffMs = vencimento.getTime() - hoje.getTime();
   const diffDias = Math.round(diffMs / (1000 * 60 * 60 * 24));
 
-  if (diffDias < 0) return `${Math.abs(diffDias)} dia(s) em atraso`;
+  if (diffDias < 0) return `${Math.abs(diffDias)} ${Math.abs(diffDias) === 1 ? 'dia' : 'dias'} em atraso`;
   if (diffDias === 0) return 'Vence hoje';
   if (diffDias === 1) return 'Vence amanhã';
 
-  return `Vence em ${diffDias} dia(s)`;
+  return `Vence em ${diffDias} ${diffDias === 1 ? 'dia' : 'dias'}`;
 }
 
 
@@ -3192,7 +3185,7 @@ function injectContasReceberStyles() {
 
     .cr-module-card {
       position: relative;
-      padding-bottom: 54px;
+      padding-bottom: 24px;
     }
 
     .cr-explain-card {
@@ -3795,7 +3788,6 @@ function injectContasReceberStyles() {
 
     /* ── Destaque de linha ── */
     tr.cr-row--vermelho td:first-child { border-left: 3px solid rgba(220,38,38,.55); }
-    tr.cr-row--vermelho { background: rgba(220,38,38,.03); }
     tr.cr-row--amarelo  { background: rgba(217,119,6,.04); }
 
     /* ── Chip de vencimento ── */
@@ -3929,7 +3921,7 @@ function injectContasReceberStyles() {
       padding: 10px 20px; display: flex; align-items: center; gap: 12px;
       box-shadow: 0 4px 24px rgba(0,0,0,.3); z-index: 9000;
       font-weight: 700; font-size: .88rem; white-space: nowrap;
-      max-width: calc(100vw - 32px);
+      width: max-content; max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center;
     }
     .cr-lote-bar .btn-success { background: #16a34a; color: #fff; border: none; }
     .cr-lote-bar .btn-light   { background: rgba(255,255,255,.2); color: #fff; border: none; }
@@ -3971,26 +3963,6 @@ function injectContasReceberStyles() {
     /* ── Tfoot ── */
     .cr-tfoot-row td { background: var(--surface-2); border-top: 1px solid var(--border); }
 
-    /* ── Barra fixa de totais — sempre visível no rodapé da tela ── */
-    .cr-sticky-bar {
-      position: fixed; bottom: 0; left: var(--sidebar-width); right: 0; z-index: 19;
-      background: var(--surface); border-top: 1px solid var(--border);
-      padding: 10px 22px; display: flex; align-items: center;
-      gap: 10px; flex-wrap: wrap; font-size: .84rem; font-weight: 600;
-      color: var(--text-muted); box-shadow: 0 -3px 14px rgba(0,0,0,.07);
-      transition: left var(--transition, .2s ease);
-    }
-    .main-screen.sidebar-collapsed .cr-sticky-bar { left: var(--sidebar-collapsed-width); }
-    @media (max-width: 980px) { .cr-sticky-bar { left: 0 !important; } }
-    .cr-sticky-bar strong { color: var(--text); font-weight: 800; margin-left: 4px; }
-    .cr-sticky-bar__sep { opacity: .28; }
-    .cr-sticky-bar__note {
-      margin-left: auto; display: flex; align-items: center; gap: 5px;
-      font-size: .78rem; font-weight: 500; opacity: .55;
-    }
-    .cr-sticky-bar--vermelho { color: #dc2626; }
-    .cr-sticky-bar--verde    { color: #16a34a; }
-
     /* ── Popover de baixa rápida ── */
     .cr-popover {
       position: absolute; z-index: 9999;
@@ -4014,7 +3986,6 @@ function injectContasReceberStyles() {
 
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) .cr-popover { box-shadow: 0 8px 32px rgba(0,0,0,.42); }
-      :root:not([data-theme="light"]) tr.cr-row--vermelho { background: rgba(220,38,38,.06); }
       :root:not([data-theme="light"]) tr.cr-row--amarelo  { background: rgba(217,119,6,.07); }
       :root:not([data-theme="light"]) .cr-venc-chip--verde    { background: rgba(22,163,74,.18);  color: #4ade80; }
       :root:not([data-theme="light"]) .cr-venc-chip--vermelho { background: rgba(220,38,38,.18);  color: #f87171; }
@@ -4026,7 +3997,6 @@ function injectContasReceberStyles() {
       :root:not([data-theme="light"]) .cr-status-icon--amarelo { color: #fbbf24; }
     }
     :root[data-theme="dark"] .cr-popover { box-shadow: 0 8px 32px rgba(0,0,0,.42); }
-    :root[data-theme="dark"] tr.cr-row--vermelho { background: rgba(220,38,38,.06); }
     :root[data-theme="dark"] tr.cr-row--amarelo  { background: rgba(217,119,6,.07); }
     :root[data-theme="dark"] .cr-venc-chip--verde    { background: rgba(22,163,74,.18);  color: #4ade80; }
     :root[data-theme="dark"] .cr-venc-chip--vermelho { background: rgba(220,38,38,.18);  color: #f87171; }

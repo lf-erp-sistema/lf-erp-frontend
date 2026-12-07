@@ -128,10 +128,10 @@ const FornecedoresModule = {
     document.head.appendChild(s);
   },
 
-  _TIPO_LABELS: { '': 'PF + PJ', pj: 'CNPJ (PJ)', pf: 'CPF (PF)', sem: 'Sem documento' },
+  _TIPO_LABELS: { '': 'Todos os tipos', pj: 'CNPJ (PJ)', pf: 'CPF (PF)', sem: 'Sem documento' },
 
   _lblFiltroTipo() {
-    return this._TIPO_LABELS[this.state.filtroTipo] ?? 'PF + PJ';
+    return this._TIPO_LABELS[this.state.filtroTipo] ?? 'Todos os tipos';
   },
 
   _atualizarFiltroTipoUI() {
@@ -325,7 +325,7 @@ const FornecedoresModule = {
             </button>
             <div class="actions-menu-dropdown hidden" id="fornecedoresFiltroTipoDropdown">
               <button type="button" class="actions-menu-item${this.state.filtroTipo === '' ? ' actions-menu-item--active' : ''}" data-tipo-filtro="">
-                PF + PJ <i class="fa-solid fa-check actions-menu-item__check"></i>
+                Todos os tipos <i class="fa-solid fa-check actions-menu-item__check"></i>
               </button>
               <button type="button" class="actions-menu-item${this.state.filtroTipo === 'pj' ? ' actions-menu-item--active' : ''}" data-tipo-filtro="pj">
                 CNPJ (PJ) <i class="fa-solid fa-check actions-menu-item__check"></i>
@@ -341,11 +341,11 @@ const FornecedoresModule = {
           <div class="cl-tb-actions">
             <button class="cl-tb-btn" id="fornecedoresExportBtn" title="Exportar CSV">
               <i class="fa-solid fa-file-csv"></i>
-              <span class="cl-tb-btn-lbl">CSV</span>
+              <span class="cl-tb-btn-lbl">Exportar CSV</span>
             </button>
-            <button class="cl-tb-btn cl-tb-btn--primary" id="novoFornecedorBtn">
+            <button class="cl-tb-btn cl-tb-btn--primary" id="novoFornecedorBtn" aria-label="Novo fornecedor">
               <i class="fa-solid fa-plus"></i>
-              <span class="cl-tb-btn-lbl">Novo Fornecedor</span>
+              <span class="cl-tb-btn-lbl">Novo fornecedor</span>
             </button>
           </div>
         </div>
@@ -532,9 +532,9 @@ const FornecedoresModule = {
       const totalCompras = Number(f.total_compras || 0);
       const valorCompras = Number(f.valor_total_compras || 0);
       const comprasHtml = totalCompras > 0
-        ? `<button class="btn-inline" data-action="historico-fornecedor" data-id="${f.id}"
+        ? `<button class="btn-inline supplier-history" data-action="historico-fornecedor" data-id="${f.id}"
              style="padding:1px 8px;font-size:11px;margin-top:3px">
-             ${totalCompras} compra(s) · ${valorCompras.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+             ${totalCompras} ${totalCompras === 1 ? 'compra' : 'compras'} · ${valorCompras.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
            </button>`
         : '';
       const contatoHtml = f.contato ? `<small style="display:block;color:var(--text-muted);font-size:11px;margin-top:2px">${escapeHtml(f.contato)}</small>` : '';
@@ -547,7 +547,7 @@ const FornecedoresModule = {
               ${comprasHtml}
             </div>
           </td>
-          <td>${escapeHtml(f.telefone || '-')}</td>
+          <td class="phone-col">${escapeHtml(f.telefone || '-')}</td>
           <td>${escapeHtml(f.cnpj || '-')}</td>
           <td>${escapeHtml(f.email || '-')}</td>
           <td>${escapeHtml(f.endereco || '-')}</td>
@@ -914,7 +914,7 @@ const FornecedoresModule = {
       }
       const total = compras.reduce((s, c) => s + Number(c.valor_total || 0), 0);
       corpo.innerHTML = `
-        <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted)">${compras.length} compra(s) · Total: <strong>${total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong></p>
+        <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted)">${compras.length} ${compras.length === 1 ? 'compra' : 'compras'} · Total: <strong>${total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong></p>
         <div class="table-wrapper">
           <table class="data-table">
             <thead><tr>

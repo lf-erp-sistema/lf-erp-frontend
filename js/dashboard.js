@@ -81,7 +81,7 @@ function normalizeResumoFinanceiro(data = {}) {
     receitasPagas: Number(data?.lancamentos?.receitas_pagas || 0),
     despesasPagas: Number(data?.lancamentos?.despesas_pagas || 0),
 
-    fluxoEntradas: Number(data?.fluxo?.entradas || 0),
+    fluxoEntradas: data?.fluxo?.entradas == null ? null : Number(data.fluxo.entradas),
     fluxoSaidas: Number(data?.fluxo?.saidas || 0),
     fluxoSaldo: Number(data?.fluxo?.saldo || 0)
   };
@@ -101,11 +101,12 @@ function renderTrend(atual, anterior) {
   if (anterior === null || anterior === undefined) return '';
   if (anterior === 0) return atual > 0 ? '<span class="kpi-trend kpi-trend--new">Novo</span>' : '';
   const pct = ((atual - anterior) / anterior) * 100;
-  const up = pct >= 0;
+  if (Math.abs(pct) < 0.05) return '<span class="kpi-trend">Sem variação</span>';
+  const up = pct > 0;
   const sinal = up ? '+' : '';
   return `<span class="kpi-trend ${up ? 'kpi-trend--up' : 'kpi-trend--down'}">
     <i class="fa-solid fa-arrow-${up ? 'trend-up' : 'trend-down'}"></i>
-    ${sinal}${Math.abs(pct).toFixed(1)}% vs período anterior
+    ${sinal}${pct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% vs período anterior
   </span>`;
 }
 
@@ -115,7 +116,7 @@ function setTrend(id, atual, anterior) {
 }
 
 function renderKpis(payload, financeiro, filters = {}) {
-  setText('kpiFaturamento', toCurrency(financeiro.fluxoEntradas ?? payload.faturamento ?? 0));
+  setText('kpiFaturamento', financeiro.fluxoEntradas == null ? '—' : toCurrency(financeiro.fluxoEntradas));
   setText('kpiVendas', String(payload.vendas));
   setText('kpiReceber', toCurrency(financeiro.contasReceberPendente));
   setText('kpiPagar', toCurrency(financeiro.contasPagarPendente));
@@ -124,9 +125,7 @@ function renderKpis(payload, financeiro, filters = {}) {
 
   setText(
     'kpiFaturamentoMeta',
-    financeiro.fluxoEntradas > 0
-      ? `Entradas realizadas no período: ${getPeriodLabel(filters)}`
-      : `Período: ${getPeriodLabel(filters)}`
+    getPeriodLabel(filters)
   );
   setText(
     'kpiVendasInfo',
@@ -144,19 +143,18 @@ function renderKpis(payload, financeiro, filters = {}) {
       ? `Atrasado: ${toCurrency(financeiro.contasPagarAtrasado)}`
       : 'Sem atrasos em contas a pagar'
   );
-  setText('kpiEstoqueInfo', `${payload.totalProdutos} produto(s) cadastrados`);
-  setText('kpiClientesInfo', `${payload.clientes} cliente(s) na base`);
+  setText('kpiEstoqueInfo', `${payload.totalProdutos} ${payload.totalProdutos === 1 ? 'produto cadastrado' : 'produtos cadastrados'}`);
+  setText('kpiClientesInfo', 'Clientes cadastrados');
 
   // Trends vs período anterior
   if (payload.comparativo) {
     const c = payload.comparativo;
-    setTrend('kpiFaturamentoTrend', financeiro.fluxoEntradas || payload.faturamento, c.faturamento);
     setTrend('kpiVendasTrend',      payload.vendas,   c.vendas);
     setTrend('kpiClientesTrend',    payload.clientes, c.clientes);
   }
 
   renderKpiProgress(financeiro);
-  renderTicketMedio(payload, financeiro);
+  renderTicketMedio(payload);
 }
 
 function renderResumoExecutivo(payload, financeiro, state = {}, empresaStatus = null) {
@@ -239,7 +237,7 @@ function renderResumoExecutivo(payload, financeiro, state = {}, empresaStatus = 
         <div class="dex-group-label"><i class="fa-solid fa-arrow-right-arrow-left" style="margin-right:5px"></i>Fluxo financeiro</div>
         <div class="dashboard-list__item">
           <strong>Entradas</strong>
-          <span style="color:var(--success)">${toCurrency(financeiro.fluxoEntradas)}</span>
+          <span style="color:var(--success)">${financeiro.fluxoEntradas == null ? '—' : toCurrency(financeiro.fluxoEntradas)}</span>
         </div>
         <div class="dashboard-list__item">
           <strong>Saídas</strong>
@@ -575,7 +573,7 @@ function makeSvgSparkline(values, width = 72, height = 32) {
 }
 
 function renderSparklineKpi(vendasPorDia = []) {
-  const el = document.getElementById('kpiFaturamentoSparkline');
+  const el = document.getElementById('kpiVendasSparkline');
   if (!el || !vendasPorDia.length) return;
   el.innerHTML = makeSvgSparkline(vendasPorDia.map(d => d.total));
 }
@@ -596,12 +594,11 @@ function renderKpiProgress(financeiro) {
   setProgress('kpiPagarProgress', financeiro.contasPagarPago, cpTotal);
 }
 
-function renderTicketMedio(payload, financeiro) {
+function renderTicketMedio(payload) {
   const el = document.getElementById('kpiTicketMedio');
   if (!el) return;
   if (payload.vendas <= 0) { el.innerHTML = ''; return; }
-  const faturamento = financeiro.fluxoEntradas || payload.faturamento;
-  const ticket = faturamento / payload.vendas;
+  const ticket = payload.faturamento / payload.vendas;
   el.innerHTML = `Ticket médio: <strong>${toCurrency(ticket)}</strong>`;
 }
 
@@ -839,13 +836,13 @@ function renderDashboardSkeleton() {
   });
 
   // Limpar trends
-  ['kpiFaturamentoTrend','kpiVendasTrend','kpiClientesTrend'].forEach(id => {
+  ['kpiVendasTrend','kpiClientesTrend'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '';
   });
 
   // Limpar sparkline e ticket médio
-  const sparkEl = document.getElementById('kpiFaturamentoSparkline');
+  const sparkEl = document.getElementById('kpiVendasSparkline');
   if (sparkEl) sparkEl.innerHTML = '';
   const ticketEl = document.getElementById('kpiTicketMedio');
   if (ticketEl) ticketEl.innerHTML = '<span class="skeleton skeleton-text" style="display:inline-block;width:70%"></span>';
@@ -893,11 +890,11 @@ function renderErrorState(message = 'Não foi possível carregar o dashboard.') 
 // ─── Dashboard Customization ─────────────────────────────────────────────────
 
 const DASHBOARD_WIDGETS = [
-  { id: 'kpi-faturamento',       label: 'KPI: Faturamento',            group: 'KPIs',     defaultOn: true },
+  { id: 'kpi-faturamento',       label: 'KPI: Entradas de caixa',            group: 'KPIs',     defaultOn: true },
   { id: 'kpi-vendas',            label: 'KPI: Vendas',                 group: 'KPIs',     defaultOn: true },
   { id: 'kpi-receber',           label: 'KPI: A Receber',              group: 'KPIs',     defaultOn: true },
   { id: 'kpi-pagar',             label: 'KPI: A Pagar',                group: 'KPIs',     defaultOn: true },
-  { id: 'kpi-estoque',           label: 'KPI: Estoque',                group: 'KPIs',     defaultOn: true },
+  { id: 'kpi-estoque',           label: 'KPI: Unidades em estoque',                group: 'KPIs',     defaultOn: true },
   { id: 'kpi-clientes',          label: 'KPI: Clientes',               group: 'KPIs',     defaultOn: true },
   { id: 'panel-top-produtos',    label: 'Top produtos',                group: 'Painéis',  defaultOn: true },
   { id: 'panel-alertas',         label: 'Alertas financeiros',         group: 'Painéis',  defaultOn: true },

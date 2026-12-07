@@ -76,6 +76,12 @@ const ClientesModule = {
 
     document.addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
+      const menu = document.querySelector('#clientesAcoes .actions-menu-dropdown');
+      if (btn?.id === 'clientesAcoesBtn') {
+        menu?.classList.toggle('hidden');
+        return;
+      }
+      menu?.classList.add('hidden');
       if (!btn) return;
 
       if (btn.id === 'exportarClientesBtn') {
@@ -236,13 +242,13 @@ const ClientesModule = {
           </div>
           <div class="cl-tb-kpi-sep"></div>
           <div class="cl-tb-kpi-item">
-            <span class="cl-tb-kpi-lbl">Com pendências</span>
-            <span class="cl-tb-kpi-val cl-tb-kpi-warn" id="clKpiPend">${this.state.filteredItems.filter(c => Number(c.total_em_aberto || 0) > 0).length}</span>
+            <span class="cl-tb-kpi-lbl">Com saldo em aberto</span>
+            <span class="cl-tb-kpi-val" id="clKpiPend">${this.state.filteredItems.filter(c => Number(c.total_em_aberto || 0) > 0).length}</span>
           </div>
           <div class="cl-tb-kpi-sep"></div>
           <div class="cl-tb-kpi-item">
             <span class="cl-tb-kpi-lbl">Em aberto</span>
-            <span class="cl-tb-kpi-val cl-tb-kpi-danger" id="clKpiAberto">${this.state.filteredItems.reduce((s, c) => s + Number(c.total_em_aberto || 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+            <span class="cl-tb-kpi-val" id="clKpiAberto">${this.state.filteredItems.reduce((s, c) => s + Number(c.total_em_aberto || 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
           </div>
         </div>
 
@@ -256,17 +262,24 @@ const ClientesModule = {
             />
           </div>
           <div class="cl-tb-actions">
-            <button class="cl-tb-btn" id="abcClientesBtn" title="Segmentação A/B/C por receita">
-              <i class="fa-solid fa-chart-bar"></i>
-              <span class="cl-tb-btn-lbl">Curva ABC</span>
-            </button>
-            <button class="cl-tb-btn" id="exportarClientesBtn" title="Exportar CSV">
-              <i class="fa-solid fa-file-csv"></i>
-              <span class="cl-tb-btn-lbl">Exportar CSV</span>
-            </button>
-            <button class="cl-tb-btn cl-tb-btn--primary" id="novoClienteBtn">
+            <div class="actions-menu-wrapper" id="clientesAcoes">
+              <button class="cl-tb-btn" type="button" id="clientesAcoesBtn" aria-label="Ações" aria-expanded="false">
+                <i class="fa-solid fa-ellipsis"></i> <span class="cl-tb-btn-lbl">Ações</span>
+              </button>
+              <div class="actions-menu-dropdown hidden">
+                <button class="actions-menu-item" id="abcClientesBtn" title="Segmentação A/B/C por receita">
+                  <i class="fa-solid fa-chart-bar"></i>
+                  Curva ABC
+                </button>
+                <button class="actions-menu-item" id="exportarClientesBtn" title="Exportar CSV">
+                  <i class="fa-solid fa-file-csv"></i>
+                  Exportar CSV
+                </button>
+              </div>
+            </div>
+            <button class="cl-tb-btn cl-tb-btn--primary" id="novoClienteBtn" aria-label="Novo cliente">
               <i class="fa-solid fa-plus"></i>
-              <span class="cl-tb-btn-lbl">Novo Cliente</span>
+              <span class="cl-tb-btn-lbl">Novo cliente</span>
             </button>
           </div>
         </div>
@@ -277,8 +290,8 @@ const ClientesModule = {
               <tr>
                 <th>Nome</th>
                 <th>Telefone</th>
-                <th>CPF</th>
-                <th>Nascimento</th>
+                <th class="amount-col">Em aberto</th>
+                <th class="amount-col">Em atraso</th>
                 <th class="text-right">Ações</th>
               </tr>
             </thead>
@@ -404,12 +417,6 @@ const ClientesModule = {
       .map((cliente) => {
         const emAberto = Number(cliente.total_em_aberto || 0);
         const emAtraso = Number(cliente.total_em_atraso || 0);
-        const emAbertoHtml = emAberto > 0
-          ? `<span style="display:inline-block;margin-top:3px;margin-right:4px;padding:1px 8px;background:rgba(22,163,74,0.12);color:#16a34a;border-radius:99px;font-size:11px;font-weight:700">${emAberto.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} em aberto</span>`
-          : '';
-        const emAtrasoHtml = emAtraso > 0
-          ? `<span style="display:inline-block;margin-top:3px;padding:1px 8px;background:rgba(234,88,12,0.12);color:#ea580c;border-radius:99px;font-size:11px;font-weight:700">${emAtraso.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} em atraso</span>`
-          : '';
         return `
       <tr>
         <td data-sort-val="${escapeHtml(cliente.nome || '')}">
@@ -418,15 +425,14 @@ const ClientesModule = {
             <small style="display:block; color: var(--text-muted); margin-top:4px;">
               ID: ${cliente.id}
             </small>
-            ${emAbertoHtml}${emAtrasoHtml}
           </div>
         </td>
 
-        <td>${escapeHtml(cliente.telefone || '-')}</td>
-        <td>${escapeHtml(cliente.cpf || '-')}</td>
-        <td>${formatDate(cliente.nascimento)}</td>
+        <td class="phone-col">${escapeHtml(cliente.telefone || '-')}</td>
+        <td class="amount-col">${emAberto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+        <td class="amount-col${emAtraso > 0 ? ' text-danger' : ''}">${emAtraso.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
 
-        <td>
+        <td class="text-right">
           <button type="button" class="cr-act-toggle" data-action="cli-acoes"
             data-id="${cliente.id}" data-nome="${escapeHtml(cliente.nome || '')}"
             data-portal="${cliente.portal_ativo ? '1' : '0'}" title="Mais ações" aria-label="Mais ações">
@@ -1366,15 +1372,6 @@ function validarCPF(cpf) {
   return d2 === parseInt(n[10]);
 }
 
-
-function formatDate(value) {
-  if (!value) return '-';
-
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return '-';
-
-  return date.toLocaleDateString('pt-BR');
-}
 
 function normalizeDateInput(value) {
   if (!value) return '';

@@ -38,12 +38,12 @@ const STORAGE_KEYS = {
 };
 
 const VIEW_CONFIG = {
-  inicio:               { icon: 'house',                  title: 'Início',                subtitle: 'Acessos rápidos para o dia a dia da loja' },
+  inicio:               { icon: 'house',                  title: 'Início',                subtitle: 'Operação da loja' },
   cadastros:            { icon: 'database',               title: 'Cadastros',             subtitle: 'Produtos, clientes, fornecedores e usuários' },
   movimentacoes:        { icon: 'arrow-right-arrow-left', title: 'Movimentações',         subtitle: 'Vendas, compras e estoque' },
   financeiro:           { icon: 'wallet',                 title: 'Financeiro',            subtitle: 'Contas, fluxo de caixa e lançamentos' },
   dashboard:            { icon: 'chart-pie',              title: 'Dashboard',             subtitle: 'Visão geral do sistema' },
-  pdv:                  { icon: 'cash-register',          title: 'PDV',                   subtitle: 'Ponto de venda rápido e profissional' },
+  pdv:                  { icon: 'cash-register',          title: 'PDV',                   subtitle: 'Atendimento e registro de vendas' },
   produtos:             { icon: 'box-open',               title: 'Produtos',              subtitle: 'Cadastro, edição, estoque e consulta' },
   clientes:             { icon: 'users',                  title: 'Clientes',              subtitle: 'Cadastro e relacionamento comercial' },
   fornecedores:         { icon: 'truck-field',            title: 'Fornecedores',          subtitle: 'Base completa de fornecedores e compras' },
@@ -479,13 +479,14 @@ function bindSidebarEvents() {
       const group = button.closest('.nav-group');
       if (!group) return;
       const isOpen = group.classList.contains('open');
-      document.querySelectorAll('.nav-group.open').forEach((g) => g.classList.remove('open'));
-      if (!isOpen) group.classList.add('open');
+      document.querySelectorAll('.nav-group.open').forEach((g) => setNavGroupOpen(g, false));
+      if (!isOpen) setNavGroupOpen(group, true);
     });
   });
 
   document.addEventListener('click', () => {
-    document.querySelectorAll('.nav-group.open').forEach((g) => g.classList.remove('open'));
+    if (!AppState.sidebarCollapsed) return;
+    document.querySelectorAll('.nav-group.open').forEach((g) => setNavGroupOpen(g, false));
   });
 
   const advancedToggle = document.getElementById('navAdvancedToggle');
@@ -516,6 +517,11 @@ function restoreNavGroupState() {
   } catch {}
 }
 
+function setNavGroupOpen(group, open) {
+  group.classList.toggle('open', open);
+  group.querySelector('.nav-group__toggle')?.setAttribute('aria-expanded', String(open));
+}
+
 function bindNavigationEvents() {
   const navItems = document.querySelectorAll(
     '.nav-item[data-view], .nav-subitem[data-view], .nav-shortcut[data-view]'
@@ -529,7 +535,7 @@ function bindNavigationEvents() {
       const view = item.getAttribute('data-view');
       if (!view) return;
 
-      document.querySelectorAll('.nav-group.open').forEach((g) => g.classList.remove('open'));
+      document.querySelectorAll('.nav-group.open').forEach((g) => setNavGroupOpen(g, false));
       await setActiveView(view);
 
       // Sub-navegação interna do módulo de Assistência Técnica
@@ -992,7 +998,7 @@ async function toggleSidebarCollapse() {
   mainScreen?.classList.add('sidebar-collapsed');
 
   document.querySelectorAll('.nav-group').forEach((group) => {
-    group.classList.remove('open');
+    setNavGroupOpen(group, false);
   });
 }
 
@@ -1150,7 +1156,10 @@ function updateNavigationState(view) {
   const navGroupToggles = document.querySelectorAll('.nav-group__toggle');
 
   navItems.forEach((item) => { item.classList.remove('active'); item.removeAttribute('aria-current'); });
-  navGroups.forEach((group) => group.classList.remove('active'));
+  navGroups.forEach((group) => {
+    group.classList.remove('active');
+    setNavGroupOpen(group, false);
+  });
   navGroupToggles.forEach((toggle) => toggle.classList.remove('active'));
 
   const activeItem = document.querySelector(
@@ -1164,6 +1173,7 @@ function updateNavigationState(view) {
   const parentGroup = activeItem.closest('.nav-group');
   if (parentGroup) {
     parentGroup.classList.add('active');
+    if (!AppState.sidebarCollapsed) setNavGroupOpen(parentGroup, true);
 
     const toggle = parentGroup.querySelector('.nav-group__toggle');
     if (toggle) toggle.classList.add('active');
@@ -1697,7 +1707,7 @@ function _initToolbarMenuAccessibility() {
   _syncToolbarMenuAccessibility();
   _toolbarMenuObserver = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
-      if (mutation.type === 'attributes') {
+      if (mutation.type === 'attributes' && mutation.target.matches('.actions-menu-dropdown')) {
         const menu = mutation.target;
         const wrapper = menu.closest('.actions-menu-wrapper');
         const trigger = wrapper?.querySelector('.cl-tb-btn, .est-filter-dd-btn');
@@ -1713,7 +1723,11 @@ function _initToolbarMenuAccessibility() {
   _toolbarMenuObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    document.querySelectorAll('.actions-menu-dropdown:not(.hidden)').forEach((menu) => menu.classList.add('hidden'));
+    document.querySelectorAll('.actions-menu-dropdown:not(.hidden)').forEach(menu => {
+      const wrapper = menu.closest('.actions-menu-wrapper');
+      if (wrapper?.contains(document.activeElement)) wrapper.querySelector('.cl-tb-btn, .est-filter-dd-btn')?.focus();
+      menu.classList.add('hidden');
+    });
   });
 }
 
@@ -2014,7 +2028,6 @@ async function loadContasReceberReal() {
   try {
     const { initContasReceberModule } = await import('./contasReceber.js');
     await initContasReceberModule();
-    showToast('Contas a receber carregadas.', 'success');
   } catch (error) {
     console.error('Erro ao carregar contas a receber:', error);
     showToast('Erro ao carregar contas a receber.', 'error');

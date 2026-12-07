@@ -212,6 +212,48 @@ const EstoqueModule = {
       <section class="module-card">
         <div id="estoqueFeedback" class="module-feedback"></div>
 
+        <!-- KPI strip conectado -->
+        <div class="est-kpi-strip">
+          <div class="est-kpi-item">
+            <span class="est-kpi-lbl">Total de produtos</span>
+            <strong class="est-kpi-val" id="estoqueTotalProdutos">0</strong>
+          </div>
+          <div class="est-kpi-sep"></div>
+          <div class="est-kpi-item">
+            <span class="est-kpi-lbl">Unidades em estoque</span>
+            <strong class="est-kpi-val" id="estoqueTotalUnidades">0</strong>
+          </div>
+          <div class="est-kpi-sep"></div>
+          <div class="est-kpi-item">
+            <span class="est-kpi-lbl">Baixo estoque</span>
+            <strong class="est-kpi-val est-kpi-warn" id="estoqueTotalBaixo">0</strong>
+          </div>
+          <div class="est-kpi-sep"></div>
+          <div class="est-kpi-item">
+            <span class="est-kpi-lbl">Sem estoque</span>
+            <strong class="est-kpi-val est-kpi-danger" id="estoqueTotalZerado">0</strong>
+          </div>
+        </div>
+        <details class="stock-finance">
+          <summary>Resumo financeiro do estoque</summary>
+          <div class="est-kpi-strip">
+            <div class="est-kpi-item">
+              <span class="est-kpi-lbl">Custo do estoque</span>
+              <strong class="est-kpi-val" id="estoqueValorCusto">R$ 0,00</strong>
+            </div>
+            <div class="est-kpi-sep"></div>
+            <div class="est-kpi-item">
+              <span class="est-kpi-lbl">Valor de venda</span>
+              <strong class="est-kpi-val" id="estoqueValorVenda">R$ 0,00</strong>
+            </div>
+            <div class="est-kpi-sep"></div>
+            <div class="est-kpi-item">
+              <span class="est-kpi-lbl">Lucro estimado</span>
+              <strong class="est-kpi-val est-kpi-ok" id="estoqueValorLucro">R$ 0,00</strong>
+            </div>
+          </div>
+        </details>
+
         <!-- Toolbar unificado -->
         <div class="est-top-bar">
           <span id="estoqueViewTitle" class="est-view-title">Produtos em estoque</span>
@@ -234,58 +276,20 @@ const EstoqueModule = {
             <input type="hidden" id="estoqueStatusFiltro" value="${_sVal}" />
           </div>
           <div class="est-top-actions">
-            <button class="est-action-btn" id="estoqueFaltaBtn" type="button">
+            <button class="est-action-btn" id="estoqueFaltaBtn" type="button" aria-label="Em falta">
               <i class="fa-solid fa-circle-exclamation"></i>
               <span class="est-lbl">Em falta</span>
               <span id="estoqueFaltaCount" class="badge badge--danger" style="margin-left:4px;display:none">0</span>
             </button>
-            <button class="est-action-btn" id="estoqueDepositosBtn" type="button">
+            <button class="est-action-btn" id="estoqueDepositosBtn" type="button" aria-label="Depósitos">
               <i class="fa-solid fa-warehouse"></i><span class="est-lbl">Depósitos</span>
             </button>
-            <button class="est-action-btn" id="estoqueSugestaoBtn" type="button">
+            <button class="est-action-btn" id="estoqueSugestaoBtn" type="button" aria-label="Sugestão de compra">
               <i class="fa-solid fa-cart-shopping"></i><span class="est-lbl">Sugestão</span>
             </button>
             <button class="est-action-btn est-action-btn--icon" id="estoqueAtualizarBtn" type="button" title="Atualizar" aria-label="Atualizar">
               <i class="fa-solid fa-rotate"></i>
             </button>
-          </div>
-        </div>
-
-        <!-- KPI strip conectado -->
-        <div class="est-kpi-strip">
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Total de produtos</span>
-            <strong class="est-kpi-val" id="estoqueTotalProdutos">0</strong>
-          </div>
-          <div class="est-kpi-sep"></div>
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Total em estoque</span>
-            <strong class="est-kpi-val" id="estoqueTotalUnidades">0</strong>
-          </div>
-          <div class="est-kpi-sep"></div>
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Baixo estoque</span>
-            <strong class="est-kpi-val est-kpi-warn" id="estoqueTotalBaixo">0</strong>
-          </div>
-          <div class="est-kpi-sep"></div>
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Sem estoque</span>
-            <strong class="est-kpi-val est-kpi-danger" id="estoqueTotalZerado">0</strong>
-          </div>
-          <div class="est-kpi-sep est-kpi-sep--group"></div>
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Custo do estoque</span>
-            <strong class="est-kpi-val" id="estoqueValorCusto">R$ 0,00</strong>
-          </div>
-          <div class="est-kpi-sep"></div>
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Valor de venda</span>
-            <strong class="est-kpi-val" id="estoqueValorVenda">R$ 0,00</strong>
-          </div>
-          <div class="est-kpi-sep"></div>
-          <div class="est-kpi-item">
-            <span class="est-kpi-lbl">Lucro estimado</span>
-            <strong class="est-kpi-val est-kpi-ok" id="estoqueValorLucro">R$ 0,00</strong>
           </div>
         </div>
 
@@ -296,10 +300,10 @@ const EstoqueModule = {
                 <th data-sort-col="nome" style="cursor:pointer">Produto ${si('nome')}</th>
                 <th data-sort-col="categoria" style="cursor:pointer">Categoria ${si('categoria')}</th>
                 <th>Código</th>
-                <th data-sort-col="preco" style="cursor:pointer">Preço ${si('preco')}</th>
-                <th data-sort-col="custo" style="cursor:pointer">Custo ${si('custo')}</th>
-                <th data-sort-col="estoque" style="cursor:pointer">Estoque ${si('estoque')}</th>
-                <th>Mínimo</th>
+                <th class="amount-col" data-sort-col="preco" style="cursor:pointer">Preço ${si('preco')}</th>
+                <th class="amount-col" data-sort-col="custo" style="cursor:pointer">Custo ${si('custo')}</th>
+                <th class="amount-col" data-sort-col="estoque" style="cursor:pointer">Estoque ${si('estoque')}</th>
+                <th class="amount-col">Mínimo</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -343,7 +347,7 @@ const EstoqueModule = {
         const custo = Number(produto.custo || 0);
         const margem = preco > 0 ? Math.round(((preco - custo) / preco) * 100) : null;
         const margemHtml = margem !== null
-          ? `<span class="est-margem ${margem < 0 ? 'est-margem--neg' : margem < 20 ? 'est-margem--low' : 'est-margem--ok'}">${margem}% mg</span>`
+          ? `<span class="est-margem ${margem < 0 ? 'est-margem--neg' : margem < 20 ? 'est-margem--low' : ''}">Margem ${margem}%</span>`
           : '';
         const estoqueClass = estoque === 0 ? 'est-qty--zero' : (estoqueMinimo > 0 && estoque <= estoqueMinimo ? 'est-qty--baixo' : '');
         const codigo = produto.codigo_barras || '';
@@ -358,13 +362,13 @@ const EstoqueModule = {
           </td>
           <td>${this._highlight(escapeHtml(produto.categoria || '-'), termo)}</td>
           <td>${codigo ? `<span title="${escapeHtml(codigo)}">${this._highlight(escapeHtml(codigoDisplay), termo)}</span>` : '-'}</td>
-          <td>${formatCurrency(preco)}</td>
-          <td>
+          <td class="amount-col">${formatCurrency(preco)}</td>
+          <td class="amount-col">
             ${formatCurrency(custo)}
             ${margemHtml}
           </td>
-          <td class="${estoqueClass}">${estoque}</td>
-          <td>${estoqueMinimo || '-'}</td>
+          <td class="amount-col ${estoqueClass}">${estoque}</td>
+          <td class="amount-col">${estoqueMinimo || '-'}</td>
           <td>${status}</td>
         </tr>
       `;
@@ -471,14 +475,14 @@ const EstoqueModule = {
     const estoqueMinimo = Number(produto.estoque_minimo || 0);
 
     if (estoque === 0) {
-      return `<span class="badge badge--danger">Crítico</span>`;
+      return `<span class="badge badge--danger">Sem estoque</span>`;
     }
 
     if (estoqueMinimo > 0 && estoque <= estoqueMinimo) {
-      return `<span class="badge badge--warning">Baixo</span>`;
+      return `<span class="badge badge--warning">Baixo estoque</span>`;
     }
 
-    return `<span class="badge badge--success">Normal</span>`;
+    return `<span class="stock-normal">Normal</span>`;
   },
 
   getCurrentSearchValue() {
@@ -596,13 +600,11 @@ const EstoqueModule = {
       .est-qty--zero  { color:var(--danger,#dc2626); font-weight:700; }
       .est-qty--baixo { color:var(--warning,#d97706); font-weight:700; }
       .est-margem { display:inline-block; font-size:.7rem; font-weight:600; padding:1px 5px; border-radius:8px; margin-top:2px; }
-      .est-margem--ok  { background:rgba(34,197,94,.14); color:#15803d; }
       .est-margem--low { background:rgba(234,179,8,.18); color:#92400e; }
       .est-margem--neg { background:rgba(239,68,68,.13); color:#b91c1c; }
       @media (prefers-color-scheme:dark) {
         .est-qty--zero  { color:#f87171; }
         .est-qty--baixo { color:#fbbf24; }
-        .est-margem--ok  { background:rgba(34,197,94,.18); color:#4ade80; }
         .est-margem--low { background:rgba(234,179,8,.2); color:#fbbf24; }
         .est-margem--neg { background:rgba(239,68,68,.18); color:#f87171; }
       }

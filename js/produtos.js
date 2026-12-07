@@ -355,14 +355,12 @@ const ProdutosModule = {
       }
     });
 
-    // ── "Ações" dropdown (filtros, colunas e ações — tudo consolidado em um único botão)
-    document.addEventListener('click', (e) => {
-      const btn = e.target.closest('#produtosActionsBtn');
-      const dropdown = document.getElementById('produtosActionsDropdown');
-      if (!dropdown) return;
-      if (btn) { dropdown.classList.toggle('hidden'); return; }
-      if (!e.target.closest('#produtosActionsWrapper')) {
-        dropdown.classList.add('hidden');
+    document.addEventListener('click', (event) => {
+      for (const prefix of ['produtosFiltros', 'produtosActions']) {
+        const menu = document.getElementById(prefix + 'Dropdown');
+        if (!menu) continue;
+        if (event.target.closest('#' + prefix + 'Btn')) menu.classList.toggle('hidden');
+        else if (!event.target.closest('#' + prefix + 'Wrapper')) menu.classList.add('hidden');
       }
     });
 
@@ -501,7 +499,7 @@ const ProdutosModule = {
   renderStats() {
     const total = this.state.items.length;
     const stock = this.state.items.reduce((s, i) => s + Number(i.estoque || 0), 0);
-    const alert = this.state.items.filter((i) => Boolean(i.alerta_estoque)).length;
+    const alert = this.state.items.filter((i) => this.emAlerta(i)).length;
     if (this.el.statsTotal) this.el.statsTotal.textContent = total;
     if (this.el.statsStock) this.el.statsStock.textContent = stock;
     if (this.el.statsAlert) this.el.statsAlert.textContent = alert;
@@ -538,14 +536,19 @@ const ProdutosModule = {
       </div>`;
   },
 
+  emAlerta(item) {
+    return Number(item.estoque || 0) <= 0 || Boolean(item.alerta_estoque);
+  },
+
   renderTable() {
     if (!this.el.tableBody) return;
     if (!this.state.filteredItems.length) { this.el.tableBody.innerHTML = ''; return; }
     const pageItems = this._getPagedItems();
     const q = this.state.searchTerm || '';
     this.el.tableBody.innerHTML = pageItems.map((item) => {
-      const alerta = Boolean(item.alerta_estoque);
-      const statusClass = alerta ? 'badge badge--danger' : 'badge badge--success';
+      const alerta = this.emAlerta(item);
+      const semEstoque = Number(item.estoque || 0) <= 0;
+      const statusClass = semEstoque ? 'badge badge--danger' : alerta ? 'badge badge--warning' : 'stock-normal';
 
       const badges = [
         item.tem_grade ? '<span class="badge badge--warning" style="font-size:11px;padding:3px 8px">Grade</span>' : '',
@@ -572,18 +575,18 @@ const ProdutosModule = {
           </td>
           <td>${escapeHtml(item.categoria || '-')}</td>
           <td style="font-size:12px;color:var(--text-muted)">${escapeHtml(item.codigo_barras || '-')}</td>
-          <td>${item.promocao_ativa && Number(item.preco_promocional) > 0
+          <td class="amount-col">${item.promocao_ativa && Number(item.preco_promocional) > 0
             ? `<div class="price-stack"><small class="price-old">${toCurrency(item.preco)}</small><strong class="price-promo">${toCurrency(item.preco_promocional)}</strong></div>`
             : toCurrency(item.preco)}</td>
-          <td>${toCurrency(item.custo_medio || item.custo)}</td>
-          <td class="${Number(item.lucro_unitario || 0) >= 0 ? 'text-success' : 'text-danger'}">${toCurrency(item.lucro_unitario || 0)}</td>
-          <td><span class="badge ${Number(item.margem_lucro||0)>=30?'badge--success':Number(item.margem_lucro||0)>=10?'badge--warning':'badge--danger'}">${Number(item.margem_lucro||0).toFixed(1)}%</span></td>
-          <td>
+          <td class="amount-col">${toCurrency(item.custo_medio || item.custo)}</td>
+          <td class="amount-col ${Number(item.lucro_unitario || 0) >= 0 ? 'text-success' : 'text-danger'}">${toCurrency(item.lucro_unitario || 0)}</td>
+          <td class="amount-col${Number(item.margem_lucro || 0) < 0 ? ' text-danger' : ''}">${Number(item.margem_lucro || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
+          <td class="amount-col">
             <span>${Number(item.estoque || 0)}</span>
             <button type="button" class="btn-inline" data-action="adjust-stock" data-id="${item.id}" title="Ajustar estoque" style="padding:2px 6px;margin-left:4px;font-size:11px">±</button>
           </td>
-          <td>${Number(item.estoque_minimo || 0)}</td>
-          <td><span class="${statusClass}">${alerta ? 'Alerta' : 'Ok'}</span></td>
+          <td class="amount-col">${Number(item.estoque_minimo || 0)}</td>
+          <td><span class="${statusClass}">${semEstoque ? 'Sem estoque' : alerta ? 'Baixo estoque' : 'Normal'}</span></td>
           <td class="text-right">
             <button type="button" class="cr-act-toggle" data-action="prod-acoes" data-id="${item.id}" title="Mais ações" aria-label="Mais ações">
               <i class="fa-solid fa-ellipsis-vertical"></i>
@@ -612,8 +615,8 @@ const ProdutosModule = {
     let result = this.state.items.filter((i) => {
       if (q && ![i.nome, i.categoria, i.codigo_barras].filter(Boolean).some((f) => String(f).toLowerCase().includes(q))) return false;
       if (cat && (i.categoria || '') !== cat) return false;
-      if (alrt === 'alerta' && !i.alerta_estoque)  return false;
-      if (alrt === 'ok'     && Boolean(i.alerta_estoque))  return false;
+      if (alrt === 'alerta' && !this.emAlerta(i))  return false;
+      if (alrt === 'ok'     && this.emAlerta(i))  return false;
       if (promo === 'sim'   && !(i.promocao_ativa && Number(i.preco_promocional) > 0)) return false;
       if (promo === 'nao'   && (i.promocao_ativa && Number(i.preco_promocional) > 0))  return false;
       if (tipo === 'grade'  && !i.tem_grade)  return false;
@@ -873,7 +876,7 @@ const ProdutosModule = {
           </div>
           <div class="cl-tb-kpi-sep"></div>
           <div class="cl-tb-kpi-item">
-            <span class="cl-tb-kpi-lbl">Estoque total</span>
+            <span class="cl-tb-kpi-lbl">Unidades em estoque</span>
             <span class="cl-tb-kpi-val" id="produtosStatsStock">0</span>
           </div>
           <div class="cl-tb-kpi-sep"></div>
@@ -889,14 +892,14 @@ const ProdutosModule = {
             <input type="text" id="produtosSearchInput" placeholder="Buscar por nome, categoria ou código" />
           </div>
           <div class="cl-tb-actions">
-            <div class="actions-menu-wrapper" id="produtosActionsWrapper">
-              <button type="button" class="cl-tb-btn" id="produtosActionsBtn" title="Ações">
-                <i class="fa-solid fa-ellipsis"></i>
-                <span class="cl-tb-btn-lbl">Ações</span>
+            <div class="actions-menu-wrapper" id="produtosFiltrosWrapper">
+              <button type="button" class="cl-tb-btn" id="produtosFiltrosBtn" title="Filtros">
+                <i class="fa-solid fa-sliders"></i>
+                <span class="cl-tb-btn-lbl">Filtros</span>
                 <span id="produtosFiltrosBadge" class="badge badge--primary hidden" style="font-size:.7rem">0</span>
                 <i class="fa-solid fa-chevron-down" style="font-size:10px"></i>
               </button>
-              <div class="actions-menu-dropdown hidden" id="produtosActionsDropdown" style="min-width:230px;padding:10px 0 4px;max-height:min(560px,80vh);overflow-y:auto">
+              <div class="actions-menu-dropdown hidden" id="produtosFiltrosDropdown" style="min-width:230px;padding:10px 0 4px;max-height:min(560px,80vh);overflow-y:auto">
                 <div style="padding:0 14px">
                   <label class="prd-filtro-lbl" for="produtosFiltroCategoria">Categoria</label>
                   <select id="produtosFiltroCategoria" class="cl-tb-select" style="width:100%;margin-bottom:12px">
@@ -906,7 +909,7 @@ const ProdutosModule = {
                   <select id="produtosFiltroAlerta" class="cl-tb-select" style="width:100%;margin-bottom:12px">
                     <option value="">Todos os status</option>
                     <option value="alerta">Em alerta</option>
-                    <option value="ok">Estoque ok</option>
+                    <option value="ok">Estoque normal</option>
                   </select>
                   <label class="prd-filtro-lbl" for="produtosFiltroPromocao">Promoção</label>
                   <select id="produtosFiltroPromocao" class="cl-tb-select" style="width:100%;margin-bottom:12px">
@@ -934,7 +937,13 @@ const ProdutosModule = {
                     <option value="margem_d">Margem ↓</option>
                   </select>
                 </div>
-                <div class="actions-menu-divider" style="margin:10px 0 4px"></div>
+              </div>
+            </div>
+            <div class="actions-menu-wrapper" id="produtosActionsWrapper">
+              <button type="button" class="cl-tb-btn" id="produtosActionsBtn" aria-label="Ações">
+                <i class="fa-solid fa-ellipsis"></i> <span class="cl-tb-btn-lbl">Ações</span>
+              </button>
+              <div id="produtosActionsDropdown" class="actions-menu-dropdown hidden">
                 <div class="col-picker-dropdown" id="colPickerDropdown" style="position:static;border:none;box-shadow:none;min-width:0;padding:0">
                   <div class="col-picker-dropdown__title">Colunas visíveis</div>
                   <label class="col-picker-item"><input type="checkbox" data-col="2" /> Produto</label>
@@ -987,8 +996,8 @@ const ProdutosModule = {
                     style="width:16px;height:16px;cursor:pointer" />
                 </th>
                 <th>Produto</th><th>Categoria</th><th>Código</th>
-                <th>Preço</th><th>Custo Médio</th><th>Lucro</th><th>Margem</th>
-                <th>Estoque</th><th>Mínimo</th><th>Status</th>
+                <th class="amount-col">Preço</th><th class="amount-col">Custo Médio</th><th class="amount-col">Lucro</th><th class="amount-col">Margem</th>
+                <th class="amount-col">Estoque</th><th class="amount-col">Mínimo</th><th>Status</th>
                 <th class="text-right">Ações</th>
               </tr>
             </thead>

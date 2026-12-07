@@ -3981,26 +3981,6 @@ select {
   }
 }
 
-/* PDV — destaque visual */
-.nav-item--pdv {
-  background: rgba(37, 99, 235, 0.14);
-  color: #93c5fd;
-  border: 1px solid rgba(37, 99, 235, 0.22);
-  margin-bottom: 2px;
-}
-
-.nav-item--pdv:hover {
-  background: rgba(37, 99, 235, 0.26);
-  color: #fff;
-  border-color: rgba(37, 99, 235, 0.4);
-}
-
-.nav-item--pdv.active {
-  background: var(--sidebar-active);
-  color: #fff;
-  border-color: transparent;
-}
-
 /* Badge de alertas no nav (substitui inline style) */
 .nav-badge {
   background: var(--danger);

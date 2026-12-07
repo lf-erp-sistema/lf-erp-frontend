@@ -37,6 +37,7 @@ const PDVModule = {
     this._eventsBound = false;
     // _keyboardBound e _offlineBound NÃO são resetados: listeners no document são registrados uma única vez
     this.state.carrinho = [];
+    this.state._categoriaAtiva = '';
     this.state.clientes = [];
     this.state.clientesCarregados = false;
     this.state.clientesLoading = null;
@@ -227,6 +228,11 @@ const PDVModule = {
       await this.switchTab(btn.dataset.tab);
     });
 
+    document.getElementById('pdvAbrirCaixa')?.addEventListener('click', () => {
+      const link = document.querySelector('.nav-subitem[data-view="caixa"]');
+      if (link && link.style.display !== 'none') link.click();
+    });
+
     document.getElementById('pdvNovaVendaBtn')?.addEventListener('click', (e) => {
       e.preventDefault();
       this.resetVenda();
@@ -357,6 +363,13 @@ const PDVModule = {
     this.el.finalizarBtn?.addEventListener('click', async (event) => {
       event.preventDefault();
       await this.finalizarVenda();
+    });
+
+    this.el.listaProdutos?.addEventListener('change', (event) => {
+      if (!event.target.matches('[data-mais-categorias]') || !event.target.value) return;
+      this.state._categoriaAtiva = event.target.value;
+      this.filterProdutos('');
+      this.el.listaProdutos.querySelector('.pdv-cat-chip--active')?.focus();
     });
 
     this.el.listaProdutos?.addEventListener('click', (event) => {
@@ -675,6 +688,15 @@ const PDVModule = {
       badge.dataset.status = status;
       badge.textContent = texto;
       operador.textContent = detalhe;
+      const abrir = document.getElementById('pdvAbrirCaixa');
+      if (abrir) {
+        const link = document.querySelector('.nav-subitem[data-view="caixa"]');
+        abrir.classList.toggle('hidden', status !== 'closed' || !link || link.style.display === 'none');
+        if (status === 'open' && document.activeElement === document.body && window.matchMedia('(pointer: fine)').matches) {
+          this.el?.buscaProduto?.focus({ preventScroll: true });
+        }
+      }
+      this.atualizarFinalizacao();
     };
     atualizar('loading', 'Consultando caixa', 'Verificando a sessão atual');
     if (!navigator.onLine) {
@@ -709,6 +731,7 @@ const PDVModule = {
               <small id="pdvCaixaOperador">Verificando a sessão atual</small>
             </div>
             <span class="pdv-cash-status" id="pdvCaixaStatus" data-status="loading" role="status">Consultando caixa</span>
+            <button type="button" class="btn btn-primary hidden" id="pdvAbrirCaixa">Abrir caixa</button>
             <span id="pdvOfflineIndicator" class="pdv-offline-badge hidden">
               <i class="fa-solid fa-wifi-slash"></i> Offline
             </span>
@@ -743,7 +766,7 @@ const PDVModule = {
               </button>
               <div class="pdv-espera-dropdown hidden" id="pdvEsperaDropdown"></div>
             </div>
-            <button type="button" class="btn btn-primary" id="pdvNovaVendaBtn">
+            <button type="button" class="btn btn-light" id="pdvNovaVendaBtn">
               <i class="fa-solid fa-plus"></i> Nova venda
             </button>
             <button type="button" class="btn btn-light btn-icon" id="pdvTelaClienteBtn" title="Abrir tela do cliente (2ª janela/monitor)" aria-label="Abrir tela do cliente (2ª janela/monitor)">
@@ -914,7 +937,7 @@ const PDVModule = {
             <span>Total</span>
             <strong id="pdvTotal">R$ 0,00</strong>
           </div>
-          <button type="button" class="btn btn-primary pdv-v2__btn-finalizar" id="pdvFinalizarBtn">
+          <button type="button" class="btn btn-primary pdv-v2__btn-finalizar" id="pdvFinalizarBtn" disabled>
             <i class="fa-solid fa-check"></i> Finalizar venda <kbd class="pdv-v2__kbd">F9</kbd>
           </button>
         </footer>
@@ -1098,7 +1121,14 @@ const PDVModule = {
     const chip = (valor, label) => `
       <button type="button" class="pdv-cat-chip${ativa === valor ? ' pdv-cat-chip--active' : ''}" data-categoria="${this.escapeHtml(valor)}">${this.escapeHtml(label)}</button>
     `;
-    return `<div class="pdv-cat-chips">${chip('', 'Favoritos')}${categorias.map((c) => chip(c, c)).join('')}</div>`;
+    const visiveis = categorias.slice(0, 4);
+    if (ativa && !visiveis.includes(ativa)) visiveis[visiveis.length - 1] = ativa;
+    const outras = categorias.filter(c => !visiveis.includes(c));
+    const seletor = outras.length ? `<select class="pdv-cat-chip" data-mais-categorias aria-label="Mais categorias">
+      <option value="">Mais categorias</option>
+      ${outras.map(c => `<option value="${this.escapeHtml(c)}">${this.escapeHtml(c)}</option>`).join('')}
+    </select>` : '';
+    return `<div class="pdv-cat-chips">${chip('', 'Favoritos')}${visiveis.map(c => chip(c, c)).join('')}${seletor}</div>`;
   },
 
   // Miniatura do produto (produto_imagens.url_thumbnail, via JOIN no backend). O
@@ -1278,6 +1308,7 @@ const PDVModule = {
 
   renderResumo() {
     this.cache();
+    this.atualizarFinalizacao();
 
     const subtotal = this.getSubtotal();
     const totalItens = this.state.carrinho.reduce(
@@ -1712,15 +1743,16 @@ const PDVModule = {
 
   // Categorias distintas com pelo menos 1 produto em estoque, para os chips da grade rápida
   _getCategorias() {
-    const vistos = new Set();
-    const lista = [];
-    for (const p of this.state.produtos) {
-      const cat = String(p.categoria || '').trim();
-      if (!cat || Number(p.estoque || 0) <= 0 || vistos.has(cat)) continue;
-      vistos.add(cat);
-      lista.push(cat);
+    const frequencia = this._getFreqMap();
+    const categorias = new Map();
+    for (const produto of this.state.produtos) {
+      const categoria = String(produto.categoria || '').trim();
+      if (categoria && Number(produto.estoque || 0) > 0) {
+        categorias.set(categoria, (categorias.get(categoria) || 0) + Number(frequencia[produto.id] || 0));
+      }
     }
-    return lista.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    return [...categorias.keys()].sort((a, b) =>
+      categorias.get(b) - categorias.get(a) || a.localeCompare(b, 'pt-BR'));
   },
 
   filterProdutos(term) {
@@ -2047,7 +2079,7 @@ const PDVModule = {
 
     try {
       const sessao = await api.getCaixaSessaoAtiva();
-      if (!sessao) {
+      if (!sessao?.sessao) {
         this.state.salvando = false;
         this.showMessage('Abra o caixa antes de registrar uma venda.', 'error');
         return;
@@ -3186,10 +3218,18 @@ const PDVModule = {
     }
   },
 
+  atualizarFinalizacao() {
+    const btn = document.getElementById('pdvFinalizarBtn');
+    if (!btn) return;
+    const status = document.getElementById('pdvCaixaStatus')?.dataset.status;
+    btn.disabled = Boolean(this._carregando || !this.state.carrinho.length || status === 'closed' || status === 'loading');
+  },
+
   setLoading(value) {
     this.cache();
 
-    if (this.el.finalizarBtn) this.el.finalizarBtn.disabled = value;
+    this._carregando = value;
+    this.atualizarFinalizacao();
     if (this.el.limparBtn) this.el.limparBtn.disabled = value;
     if (this.el.atualizarBtn) this.el.atualizarBtn.disabled = value;
     const orcBtn = document.getElementById('pdvSalvarOrcamentoBtn');
