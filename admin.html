@@ -96,6 +96,8 @@
       .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
       @media (max-width: 560px) {
         .form-row { grid-template-columns: 1fr; }
+        .admin-content { padding: 16px 12px; }
+        .admin-tabs { padding-inline: 12px; }
       }
 
       .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); }
@@ -106,7 +108,7 @@
 
       .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
       .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px 20px; }
-      .stat-card__value { font-size: 28px; font-weight: 700; color: var(--primary); }
+      .stat-card__value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary); }
       .stat-card__label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
       #toast { position: fixed; bottom: 24px; right: 24px; background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 13px; z-index: 9999; opacity: 0; transform: translateY(8px); transition: .25s; pointer-events: none; }

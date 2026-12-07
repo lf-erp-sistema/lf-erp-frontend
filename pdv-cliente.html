@@ -8,7 +8,7 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --primary: #6366f1;
+      --primary: #2458bd;
       --text:    #0f172a;
       --muted:   #64748b;
       --border:  #e2e8f0;
@@ -97,9 +97,7 @@
       min-width: 0;
       font-size: 17px;
       font-weight: 700;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     .item__total {
       flex-shrink: 0;
@@ -116,6 +114,7 @@
     }
     .linha-total {
       display: flex;
+      font-variant-numeric: tabular-nums;
       justify-content: space-between;
       font-size: 15px;
       color: var(--muted);

@@ -416,7 +416,8 @@ function render() {
         </div>
       </div>
 
-      <div class="table-wrapper">
+      <div class="table-wrapper lista-mobile lista-pagar">
+        <label class="lista-completa"><input type="checkbox"> Todas as colunas</label>
         <table class="data-table cp-table">
           <thead>
             <tr>
@@ -491,7 +492,8 @@ function renderLinhas() {
         <td>
           <div class="table-primary">
             <strong>${_highlight(conta.fornecedor_nome || 'Fornecedor não informado', termo)}</strong>
-            <small>Fornecedor</small>
+            <small class="lista-secundaria">Fornecedor</small>
+            <small class="lista-resumo">Venc. ${formatDate(conta.data_vencimento)} · ${escapeHtml(statusLabel)}</small>
           </div>
         </td>
 

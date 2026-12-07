@@ -4,6 +4,42 @@ import { showToast, confirmarAcao } from './feedback.js';
 import { escapeHtml, calcPeriodoLocal, debounce, formatCurrency, buildFriendlyError } from './utils.js';
 import { enhanceSelect } from './premiumSelect.js';
 
+// Cada diálogo controla seu próprio ciclo de Tab, inclusive no cadastro sobre a compra.
+function ativarDialogo(overlay, inicial, fechar) {
+  const origem = document.activeElement;
+  const onKey = event => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      event.preventDefault();
+      const seletorAberto = overlay.querySelector('.premium-select.is-open');
+      if (seletorAberto) {
+        seletorAberto.classList.remove('is-open');
+        seletorAberto.querySelector('.premium-select__trigger')?.focus();
+        return;
+      }
+      fechar();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const campos = [...overlay.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length && !el.classList.contains('premium-select__native'));
+    const primeiro = campos[0], ultimo = campos.at(-1);
+    if (event.shiftKey && (document.activeElement === primeiro || !campos.includes(document.activeElement))) {
+      event.preventDefault();
+      ultimo?.focus();
+    } else if (!event.shiftKey && document.activeElement === ultimo) {
+      event.preventDefault();
+      primeiro?.focus();
+    }
+  };
+  overlay.addEventListener('keydown', onKey);
+  inicial?.focus();
+  return () => {
+    overlay.removeEventListener('keydown', onKey);
+    (origem?.isConnected && origem !== document.body ? origem : document.getElementById('novaCompraBtn'))?.focus();
+  };
+}
+
 const ComprasModule = {
   state: {
     items: [],
@@ -34,7 +70,6 @@ const ComprasModule = {
     if (!this.state.initialized) {
       this.state.initialized = true;
       this.render();
-      ['comprasFiltroStatus', 'comprasFiltroFornecedor'].forEach(id => enhanceSelect(document.getElementById(id)));
       this.cache();
       this._enhanceFormSelects();
       this.bind();
@@ -88,9 +123,7 @@ const ComprasModule = {
   },
 
   _enhanceFormSelects(sync = false) {
-    // A forma de pagamento tem um seletor premium próprio, renderizado no
-    // document.body; por isso não usa o enhancer genérico (que seria cortado
-    // pela área rolável do modal).
+    // O menu de pagamento fica no overlay, fora da área rolável do formulário.
     [this.el?.fornecedor, this.el?.produto].forEach((select) => {
       if (!select) return;
       enhanceSelect(select);
@@ -102,12 +135,24 @@ const ComprasModule = {
     return [this.state.filtroStatus, this.state.filtroFornecedor].filter(Boolean).length;
   },
 
+  _chipsFiltros() {
+    const { filtroStatus, filtroFornecedor, fornecedores } = this.state;
+    const nome = fornecedores.find(f => String(f.id) === filtroFornecedor)?.nome || filtroFornecedor;
+    return [
+      ['comprasFiltroStatus', filtroStatus && `Status: ${filtroStatus === 'pendente' ? 'Pendente' : 'Finalizada'}`],
+      ['comprasFiltroFornecedor', filtroFornecedor && `Fornecedor: ${nome}`]
+    ].filter(([, label]) => label).map(([id, label]) =>
+      `<button type="button" data-remover-filtro="${id}" aria-label="Remover filtro ${escapeHtml(label)}">${escapeHtml(label)} <span aria-hidden="true">×</span></button>`
+    ).join('');
+  },
+
   _atualizarBadgeFiltrosCompras() {
     const badge = document.getElementById('comprasFiltrosBadge');
     if (!badge) return;
     const n = this._filtrosCompraAtivos();
     badge.textContent = String(n);
     badge.classList.toggle('hidden', n === 0);
+    document.getElementById('comprasFiltrosAtivos').innerHTML = this._chipsFiltros();
   },
 
   bind() {
@@ -133,31 +178,34 @@ const ComprasModule = {
       }
     });
 
-    // ── "Ações" dropdown (status, fornecedor, Importar XML)
     document.addEventListener('click', async (e) => {
-      const btn = e.target.closest('#comprasActionsBtn');
-      const dropdown = document.getElementById('comprasActionsDropdown');
-      if (!dropdown) return;
-      if (btn) {
-        if (!this.state.fornecedoresCarregados) {
-          btn.disabled = true;
-          try {
-            await this.carregarCatalogos({ fornecedores: true, produtos: false });
-            this.render();
-            this.cache();
-            enhanceSelect(document.getElementById('comprasFiltroStatus'));
-            enhanceSelect(document.getElementById('comprasFiltroFornecedor'));
-            document.getElementById('comprasActionsDropdown')?.classList.remove('hidden');
-          } catch (error) {
-            showToast('Não foi possível carregar os fornecedores agora.', 'error');
-          }
-          return;
-        }
-        dropdown.classList.toggle('hidden');
+      const remover = e.target.closest('#comprasFiltrosAtivos [data-remover-filtro]');
+      if (remover) {
+        const select = document.getElementById(remover.dataset.removerFiltro);
+        select.value = '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('comprasFiltrosBtn').focus();
         return;
       }
-      if (!e.target.closest('#comprasActionsWrapper')) {
-        dropdown.classList.add('hidden');
+      const filtros = document.getElementById('comprasFiltrosPanel');
+      const acoes = document.getElementById('comprasActionsDropdown');
+      if (!filtros || !acoes) return;
+      if (e.target.closest('#comprasActionsBtn')) acoes.classList.toggle('hidden');
+      else if (!e.target.closest('#comprasActionsDropdown') || e.target.closest('#importarXmlBtn')) acoes.classList.add('hidden');
+
+      const trigger = document.getElementById('comprasFiltrosBtn');
+      if (e.target.closest('#comprasFiltrosBtn')) filtros.classList.toggle('hidden');
+      else if (!filtros.contains(e.target)) filtros.classList.add('hidden');
+      trigger.setAttribute('aria-expanded', String(!filtros.classList.contains('hidden')));
+      if (e.target.closest('#comprasFiltrosBtn') && !filtros.classList.contains('hidden')) {
+        try {
+          await this.carregarCatalogos({ fornecedores: true, produtos: false });
+          const select = filtros.querySelector('#comprasFiltroFornecedor');
+          select.replaceChildren(new Option('Todos os fornecedores', ''), ...this.state.fornecedores.map(f => new Option(f.nome, f.id)));
+          select.value = this.state.filtroFornecedor;
+        } catch {
+          showToast('Não foi possível carregar os fornecedores agora.', 'error');
+        }
       }
     });
 
@@ -468,28 +516,31 @@ const ComprasModule = {
               value="${escapeHtml(this.getCurrentSearchValue())}" />
           </div>
           <div class="cl-tb-actions">
-            <div class="actions-menu-wrapper" id="comprasActionsWrapper">
-              <button type="button" class="cl-tb-btn" id="comprasActionsBtn" title="Ações">
-                <i class="fa-solid fa-ellipsis"></i>
-                <span class="cl-tb-btn-lbl">Ações</span>
+            <div class="actions-menu-wrapper">
+              <button type="button" class="cl-tb-btn" id="comprasFiltrosBtn" aria-label="Filtros" aria-controls="comprasFiltrosPanel" aria-expanded="false">
+                <i class="fa-solid fa-sliders"></i> Filtros
                 <span id="comprasFiltrosBadge" class="badge badge--primary${this._filtrosCompraAtivos() ? '' : ' hidden'}" style="font-size:.7rem">${this._filtrosCompraAtivos()}</span>
                 <i class="fa-solid fa-chevron-down" style="font-size:10px"></i>
               </button>
-              <div class="actions-menu-dropdown hidden" id="comprasActionsDropdown" style="min-width:230px;padding:10px 0 4px;max-height:min(560px,80vh);overflow-y:auto">
+              <div class="actions-menu-dropdown hidden" id="comprasFiltrosPanel" style="min-width:230px;padding:12px 0">
                 <div style="padding:0 14px">
                   <label class="prd-filtro-lbl" for="comprasFiltroStatus">Status</label>
-                  <select id="comprasFiltroStatus" class="cl-tb-select" style="width:100%;margin-bottom:12px">
+                  <select id="comprasFiltroStatus" class="input" style="width:100%;margin-bottom:12px">
                     <option value="">Todos os status</option>
                     <option value="finalizada" ${this.state.filtroStatus === 'finalizada' ? 'selected' : ''}>Finalizada</option>
                     <option value="pendente" ${this.state.filtroStatus === 'pendente' ? 'selected' : ''}>Pendente</option>
                   </select>
                   <label class="prd-filtro-lbl" for="comprasFiltroFornecedor">Fornecedor</label>
-                  <select id="comprasFiltroFornecedor" class="cl-tb-select" style="width:100%">
+                  <select id="comprasFiltroFornecedor" class="input" style="width:100%">
                     <option value="">Todos os fornecedores</option>
                     ${this.state.fornecedores.map(f => `<option value="${f.id}" ${String(this.state.filtroFornecedor) === String(f.id) ? 'selected' : ''}>${escapeHtml(f.nome)}</option>`).join('')}
                   </select>
                 </div>
-                <div class="actions-menu-divider" style="margin:10px 0 4px"></div>
+              </div>
+            </div>
+            <div class="actions-menu-wrapper" id="comprasActionsWrapper">
+              <button type="button" class="cl-tb-btn" id="comprasActionsBtn" aria-label="Ações" aria-controls="comprasActionsDropdown" aria-expanded="false"><i class="fa-solid fa-ellipsis"></i><span class="cl-tb-btn-lbl">Ações</span></button>
+              <div class="actions-menu-dropdown hidden" id="comprasActionsDropdown">
                 <button class="actions-menu-item" id="importarXmlBtn" type="button">
                   <i class="fa-solid fa-file-import"></i> Importar XML
                 </button>
@@ -502,7 +553,9 @@ const ComprasModule = {
           </div>
         </div>
 
-        <div class="table-wrapper">
+        <div id="comprasFiltrosAtivos">${this._chipsFiltros()}</div>
+        <div class="table-wrapper lista-mobile lista-compras">
+          <label class="lista-completa"><input type="checkbox"> Todas as colunas</label>
           <table class="data-table">
             <thead>
               <tr>
@@ -519,11 +572,11 @@ const ComprasModule = {
         </div>
       </section>
 
-      <div class="modal-overlay hidden" id="compraModal">
+      <div class="modal-overlay hidden" id="compraModal" role="dialog" aria-modal="true" aria-labelledby="compraModalTitulo">
         <div class="modal-card cmp-nc-card">
           <div class="modal-card__header">
             <div>
-              <h3>Nova compra</h3>
+              <h3 id="compraModalTitulo" tabindex="-1">Nova compra</h3>
               <p>Lance a compra e atualize automaticamente estoque e financeiro.</p>
             </div>
 
@@ -750,7 +803,7 @@ const ComprasModule = {
           <td>
             <div class="table-primary">
               <strong>${this._highlight(escapeHtml(fornecedor), termo)}</strong>
-              <small>Fornecedor</small>
+              <small class="lista-secundaria">Fornecedor</small><small class="lista-resumo">Data: ${data}</small>
             </div>
           </td>
 
@@ -854,9 +907,9 @@ const ComprasModule = {
     const save = form.querySelector('[type="submit"]');
     const errorBox = overlay.querySelector('.cmp-product-error');
     let saving = false;
-    const close = () => { if (!saving) { overlay.remove(); document.getElementById('compraNovoProdutoBtn')?.focus(); } };
+    const close = () => { if (!saving) { overlay.remove(); restaurarFoco(); } };
+    const restaurarFoco = ativarDialogo(overlay, overlay.querySelector('#cmpProductName'), close);
     overlay.addEventListener('click', event => { if (event.target === overlay || event.target.closest('[data-close]')) close(); });
-    overlay.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (saving) return;
@@ -896,7 +949,6 @@ const ComprasModule = {
         showToast('Produto cadastrado, mas não foi possível atualizar a lista. Reabra a compra para selecioná-lo.', 'error');
       }
     });
-    overlay.querySelector('#cmpProductName').focus();
   },
 
   _abrirModalPronto() {
@@ -932,6 +984,17 @@ const ComprasModule = {
 
     if (this.el.modal) {
       this.el.modal.classList.remove('hidden');
+      this._restaurarFoco = ativarDialogo(this.el.modal, document.getElementById('compraModalTitulo'), () => {
+        if (document.getElementById('compraFormaPagamentoMenu')) {
+          this.closeCompraPaymentPicker();
+          document.getElementById('compraFormaPagamentoTrigger').focus();
+        } else if (document.getElementById('compraDataPopover')?.matches(':not(.hidden)')) {
+          this.closeCompraDatePicker();
+          document.getElementById('compraDataTrigger').focus();
+        } else {
+          this.closeModal();
+        }
+      });
     }
   },
 
@@ -997,6 +1060,9 @@ const ComprasModule = {
     this.state.itensBusca = '';
     this.state.editingId = null;
     this.closeCompraPaymentPicker();
+    this.closeCompraDatePicker();
+    this._restaurarFoco?.();
+    this._restaurarFoco = null;
 
     const titulo = document.querySelector('#compraModal h3');
     if (titulo) titulo.textContent = 'Nova Compra';
@@ -1041,7 +1107,7 @@ const ComprasModule = {
     menu.innerHTML = Array.from(select.options).map((option) => `
       <button type="button" class="cmp-nc-payment-option${option.selected ? ' is-selected' : ''}" role="option" aria-selected="${option.selected}" data-cmp-payment-action="select" data-value="${escapeHtml(option.value)}">${escapeHtml(option.text)}</button>
     `).join('');
-    document.body.appendChild(menu);
+    this.el.modal.appendChild(menu);
 
     const rect = trigger.getBoundingClientRect();
     const margin = 12;
@@ -1052,6 +1118,7 @@ const ComprasModule = {
     const fitsBelow = rect.bottom + 8 + menuHeight <= window.innerHeight - margin;
     menu.style.top = `${fitsBelow ? rect.bottom + 8 : Math.max(margin, rect.top - menuHeight - 8)}px`;
     trigger.setAttribute('aria-expanded', 'true');
+    (menu.querySelector('.is-selected') || menu.querySelector('button'))?.focus();
   },
 
   selectCompraPayment(value) {
@@ -1061,6 +1128,7 @@ const ComprasModule = {
     select.dispatchEvent(new Event('change', { bubbles: true }));
     this.syncCompraPaymentPicker();
     this.closeCompraPaymentPicker();
+    document.getElementById('compraFormaPagamentoTrigger')?.focus();
   },
 
   closeCompraDatePicker() {
@@ -1451,7 +1519,7 @@ const ComprasModule = {
     const forn = comp.fornecedor_nome || comp.fornecedor || 'Compra';
     const data  = comp.data ? new Date(comp.data + 'T12:00:00').toLocaleDateString('pt-BR') : '';
     overlay.innerHTML = `
-      <div class="cr-mai-card">
+      <div class="cr-mai-card" role="dialog" aria-modal="true" aria-label="Ações da compra #${Number(comp.id)}">
         <div class="cr-mai-header">
           <div>
             <div style="font-weight:900;font-size:.95rem">${escapeHtml(forn)}</div>
@@ -1479,10 +1547,12 @@ const ComprasModule = {
         </div>
       </div>`;
     document.body.appendChild(overlay);
-    document.getElementById('compAcoesFechar').onclick = () => overlay.remove();
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    const fechar = () => { overlay.remove(); restaurarFoco(); };
+    const restaurarFoco = ativarDialogo(overlay, overlay.querySelector('[data-action]'), fechar);
+    document.getElementById('compAcoesFechar').onclick = fechar;
+    overlay.addEventListener('click', e => { if (e.target === overlay) fechar(); });
     overlay.querySelectorAll('[data-action]').forEach(btn => {
-      btn.addEventListener('click', () => overlay.remove());
+      btn.addEventListener('click', fechar);
     });
   },
 
@@ -1549,11 +1619,11 @@ const ComprasModule = {
     modal.className = 'modal-overlay compra-detail-overlay';
 
     modal.innerHTML = `
-      <div class="modal-card compra-detail-card">
+      <div class="modal-card compra-detail-card" role="dialog" aria-modal="true" aria-labelledby="compraDetalheTitulo">
         <div class="compra-detail-header">
           <div>
             <span class="compra-detail-eyebrow">Compra #${escapeHtml(compra?.id || '-')}</span>
-            <h3>Detalhes da compra</h3>
+            <h3 id="compraDetalheTitulo" tabindex="-1">Detalhes da compra</h3>
             <p>${escapeHtml(compra?.fornecedor_nome || 'Fornecedor não informado')}</p>
           </div>
 
@@ -1683,13 +1753,15 @@ const ComprasModule = {
 
     modal.querySelector('#imprimirCompraDetalhe')?.addEventListener('click', () => this.imprimirCompra(compra.id, compra));
 
-    document.getElementById('fecharCompraDetalhe')?.addEventListener('click', () => modal.remove());
+    const fechar = () => { modal.remove(); restaurarFoco(); };
+    const restaurarFoco = ativarDialogo(modal, modal.querySelector('#compraDetalheTitulo'), fechar);
+    document.getElementById('fecharCompraDetalhe')?.addEventListener('click', fechar);
     document
       .getElementById('fecharCompraDetalheFooter')
-      ?.addEventListener('click', () => modal.remove());
+      ?.addEventListener('click', fechar);
 
     modal.addEventListener('click', (event) => {
-      if (event.target === modal) modal.remove();
+      if (event.target === modal) fechar();
     });
   },
 

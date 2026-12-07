@@ -565,6 +565,7 @@ const ProdutosModule = {
               ${this._thumbHtml(item)}
               <div style="min-width:0">
                 <strong>${this._highlight(item.nome || '-', q)}</strong>
+                <small class="lista-resumo">Estoque: ${Number(item.estoque || 0)}</small>
                 ${badges ? `<div style="margin-top:4px">${badges}</div>` : ''}
               </div>
             </div>
@@ -976,7 +977,8 @@ const ProdutosModule = {
           </div>
         </div>
         <div class="module-feedback" id="produtosFeedback"></div>
-        <div class="table-wrapper">
+        <div class="table-wrapper lista-mobile lista-produtos">
+          <label class="lista-completa"><input type="checkbox"> Todas as colunas</label>
           <table class="data-table">
             <thead>
               <tr>

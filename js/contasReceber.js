@@ -886,7 +886,8 @@ function render() {
 
       <div class="modal-overlay cr-filters-overlay hidden" id="crFiltrosInline"></div>
 
-      <div class="table-wrapper">
+      <div class="table-wrapper lista-mobile lista-receber">
+        <label class="lista-completa"><input type="checkbox"> Todas as colunas</label>
         <table class="data-table cr-table">
           <thead>
             <tr>
@@ -907,7 +908,8 @@ function render() {
           ${state.contas.length ? `
           <tfoot>
             <tr class="cr-tfoot-row">
-              <td colspan="6" style="text-align:right;padding:10px 12px;font-size:.82rem;font-weight:700;color:var(--text-muted);">
+              <td class="lista-resumo" colspan="2">Total da página</td>
+              <td class="lista-secundaria" colspan="6" style="text-align:right;padding:10px 12px;font-size:.82rem;font-weight:700;color:var(--text-muted);">
                 Total da página (${state.contas.length} registro${state.contas.length !== 1 ? 's' : ''}):
               </td>
               <td class="text-right" style="padding:10px 12px;font-weight:800;color:var(--text);">
@@ -1013,6 +1015,7 @@ function renderLinhas() {
               ? `<button class="cr-cliente-link" type="button" data-action="visao-cliente-cr" data-id="${conta.cliente_id}" data-nome="${escapeHtml(conta.cliente_nome || '')}">${_highlight(conta.cliente_nome || 'Cliente não informado', termo)}</button>`
               : `<strong>${_highlight(conta.cliente_nome || 'Cliente não informado', termo)}</strong>`}
             ${descParcela ? `<span class="cr-desc-parcela">${descParcela}</span>` : ''}
+            <small class="lista-resumo">Venc. ${formatDate(conta.data_vencimento)} · ${status === 'pago' ? 'Recebido' : getVencimentoInfo(conta.data_vencimento)}</small>
           </div>
         </td>
 

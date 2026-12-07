@@ -9,8 +9,8 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --primary: #6366f1;
-      --primary-soft: #eef2ff;
+      --primary: #2458bd;
+      --primary-soft: #eaf1fe;
       --success: #22c55e;
       --success-soft: #f0fdf4;
       --danger: #ef4444;
@@ -132,13 +132,13 @@
     }
 
     /* Acabamento premium do portal público */
-    #loginScreen { background:radial-gradient(circle at 12% 10%,rgba(255,255,255,.18),transparent 30%),linear-gradient(135deg,#172554 0%,var(--primary) 58%,#818cf8 100%); }
+    #loginScreen { background: linear-gradient(145deg, #10213a, #224472); }
     .login-card { border:1px solid rgba(255,255,255,.72); box-shadow:0 28px 64px rgba(15,23,42,.25); }
     .login-card__logo h1 { letter-spacing:-.04em; }
     .form-field input { min-height:46px; box-shadow:inset 0 1px 1px rgba(15,23,42,.02); }
     .form-field input:focus { box-shadow:0 0 0 4px rgba(99,102,241,.14); }
     .btn-login { min-height:48px; box-shadow:0 8px 18px rgba(79,70,229,.28); }
-    .portal-header { background:linear-gradient(135deg,#172554,#4f46e5); box-shadow:0 3px 14px rgba(15,23,42,.10); }
+    .portal-header { background: #182f50; box-shadow: 0 1px 4px rgba(15,23,42,.12); }
     .portal-header__logout { min-height:36px; border:1px solid rgba(255,255,255,.18); }
     .portal-tabs { padding:6px max(12px,calc((100vw - 720px)/2)); gap:4px; background:rgba(255,255,255,.94); }
     .portal-tab { flex:0 0 auto; min-height:40px; border-radius:10px; border-bottom:0; padding:10px 14px; }
