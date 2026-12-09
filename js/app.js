@@ -474,20 +474,39 @@ function bindSidebarEvents() {
   }
 
   navGroupToggles.forEach((button) => {
+    const group = button.closest('.nav-group');
+    const menu = group.querySelector('.nav-group__menu');
+    menu.id = `submenu-${group.dataset.group}`;
+    menu.setAttribute('popover', 'manual');
+    button.setAttribute('aria-controls', menu.id);
     button.addEventListener('click', (e) => {
       e.stopPropagation();
-      const group = button.closest('.nav-group');
-      if (!group) return;
       const isOpen = group.classList.contains('open');
       document.querySelectorAll('.nav-group.open').forEach((g) => setNavGroupOpen(g, false));
       if (!isOpen) setNavGroupOpen(group, true);
     });
   });
 
-  document.addEventListener('click', () => {
-    if (!AppState.sidebarCollapsed) return;
-    document.querySelectorAll('.nav-group.open').forEach((g) => setNavGroupOpen(g, false));
+  function dismissOutside(event) {
+    const group = document.querySelector('.nav-group.open');
+    if (group && !group.contains(event.target)) setNavGroupOpen(group, false);
+  }
+  document.addEventListener('click', dismissOutside, true);
+  document.addEventListener('focusin', dismissOutside);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const group = document.querySelector('.nav-group.open');
+    if (!group) return;
+    setNavGroupOpen(group, false);
+    group.querySelector('.nav-group__toggle').focus();
   });
+  function repositionMenu() {
+    const group = document.querySelector('.nav-group.open');
+    if (group) positionNavMenu(group);
+  }
+  window.addEventListener('resize', repositionMenu);
+  window.addEventListener('scroll', repositionMenu, { passive: true });
+  document.querySelector('.sidebar__nav')?.addEventListener('scroll', repositionMenu, { passive: true });
 
   const advancedToggle = document.getElementById('navAdvancedToggle');
   if (advancedToggle) {
@@ -519,7 +538,39 @@ function restoreNavGroupState() {
 
 function setNavGroupOpen(group, open) {
   group.classList.toggle('open', open);
-  group.querySelector('.nav-group__toggle')?.setAttribute('aria-expanded', String(open));
+  group.querySelector('.nav-group__toggle').setAttribute('aria-expanded', String(open));
+  const menu = group.querySelector('.nav-group__menu');
+  if (open) {
+    menu.showPopover?.();
+    positionNavMenu(group);
+  } else {
+    menu.hidePopover?.();
+  }
+}
+
+function positionNavMenu(group) {
+  const menu = group.querySelector('.nav-group__menu');
+  const anchor = group.querySelector('.nav-group__toggle').getBoundingClientRect();
+  const nav = group.closest('.sidebar__nav').getBoundingClientRect();
+  const sidebar = group.closest('.sidebar');
+  if ((window.matchMedia('(max-width: 1200px)').matches && !AppState.sidebarMobileOpen) ||
+      !anchor.width || anchor.bottom <= nav.top || anchor.top >= nav.bottom) {
+    setNavGroupOpen(group, false);
+    return;
+  }
+
+  const gap = 8;
+  const right = sidebar.getBoundingClientRect().right + gap;
+  const maxLeft = document.documentElement.clientWidth - menu.offsetWidth - gap;
+  const maxTop = document.documentElement.clientHeight - menu.offsetHeight - gap;
+  const left = Math.max(gap, Math.min(right, maxLeft));
+  let top = anchor.top;
+  if (right > maxLeft) {
+    top = anchor.bottom + gap;
+    if (top > maxTop && anchor.top - gap >= menu.offsetHeight) top = anchor.top - menu.offsetHeight - gap;
+  }
+  menu.style.left = `${left}px`;
+  menu.style.top = `${Math.max(gap, Math.min(top, maxTop))}px`;
 }
 
 function bindNavigationEvents() {
@@ -1019,6 +1070,8 @@ function closeMobileSidebar() {
 
   if (!sidebar || !overlay) return;
 
+  const group = sidebar.querySelector('.nav-group.open');
+  if (group) setNavGroupOpen(group, false);
   AppState.sidebarMobileOpen = false;
   sidebar.classList.remove('mobile-open');
   overlay.classList.add('hidden');
@@ -1173,7 +1226,6 @@ function updateNavigationState(view) {
   const parentGroup = activeItem.closest('.nav-group');
   if (parentGroup) {
     parentGroup.classList.add('active');
-    if (!AppState.sidebarCollapsed) setNavGroupOpen(parentGroup, true);
 
     const toggle = parentGroup.querySelector('.nav-group__toggle');
     if (toggle) toggle.classList.add('active');

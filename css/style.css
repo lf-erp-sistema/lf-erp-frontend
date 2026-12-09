@@ -1199,11 +1199,15 @@ img {
 }
 
 .nav-group__menu {
-  position: absolute;
-  /* aparece à direita da sidebar, sobre a página */
-  left: calc(100% + 22px);
-  top: 0;
-  min-width: 190px;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  min-width: min(190px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
   z-index: 200;
   display: none;
   grid-template-columns: 1fr;
