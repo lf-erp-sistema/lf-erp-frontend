@@ -2148,7 +2148,7 @@ function abrirModalBaixaConta(conta) {
                 </div>
               </div>
             </div>
-            <div id="crBaixaCalendario" class="cr-baixa-calendario hidden" role="group" aria-label="Calendário do recebimento"></div>
+            <div id="crBaixaCalendario" class="cr-baixa-calendario" popover="manual" role="group" aria-label="Calendário do recebimento"></div>
             <div class="cr-bx-cell">
               <span class="cr-bx-cell-ico"><i class="fa-solid fa-credit-card"></i></span>
               <div class="cr-bx-cell-content">
@@ -2192,6 +2192,46 @@ function abrirModalBaixaConta(conta) {
   const dataInput = modal.querySelector('#crBaixaData');
   const dataBotao = modal.querySelector('#crBaixaDataBotao');
   const calendario = modal.querySelector('#crBaixaCalendario');
+  const seletor = modal.querySelector('.premium-select');
+  const menu = seletor.querySelector('.premium-select__menu');
+  menu.setAttribute('popover', 'manual');
+  calendario.addEventListener('click', event => event.stopPropagation());
+  menu.addEventListener('click', event => event.stopPropagation());
+
+  function posicionarPainel(painel, ancora, larguraDesejada) {
+    const rect = ancora.getBoundingClientRect();
+    const margem = 12;
+    const largura = Math.min(larguraDesejada, window.innerWidth - margem * 2);
+    painel.style.width = `${largura}px`;
+    const altura = painel.offsetHeight;
+    const abaixo = window.innerHeight - rect.bottom - margem;
+    const acima = rect.top - margem;
+    const topo = abaixo >= altura || abaixo >= acima
+      ? Math.min(rect.bottom + 6, window.innerHeight - margem - altura)
+      : Math.max(margem, rect.top - altura - 6);
+    painel.style.left = `${Math.max(margem, Math.min(rect.left, window.innerWidth - largura - margem))}px`;
+    painel.style.top = `${Math.max(margem, topo)}px`;
+  }
+  function atualizarPaineis() {
+    if (calendario.matches(':popover-open')) posicionarPainel(calendario, dataBotao, 292);
+    if (menu.matches(':popover-open')) posicionarPainel(menu, seletor.querySelector('.premium-select__trigger'), seletor.clientWidth);
+  }
+  const observarSeletor = new MutationObserver(() => {
+    if (seletor.classList.contains('is-open')) {
+      if (calendario.matches(':popover-open')) fecharCalendario();
+      if (!menu.matches(':popover-open')) menu.showPopover();
+      atualizarPaineis();
+    } else if (menu.matches(':popover-open')) menu.hidePopover();
+  });
+  observarSeletor.observe(seletor, { attributes: true, attributeFilter: ['class'] });
+  const atualizarAoMover = () => atualizarPaineis();
+  window.addEventListener('resize', atualizarAoMover);
+  modal.querySelector('.cr-bx-body').addEventListener('scroll', atualizarAoMover);
+  const removerModal = () => {
+    observarSeletor.disconnect();
+    window.removeEventListener('resize', atualizarAoMover);
+    modal.remove();
+  };
   let mes = dataInput.value.slice(0, 7);
   function renderCalendario() {
     const [ano, mesNumero] = mes.split('-').map(Number);
@@ -2216,15 +2256,17 @@ function abrirModalBaixaConta(conta) {
       <button type="button" class="cr-cal-hoje" data-hoje>Hoje</button>`;
   }
   function fecharCalendario() {
-    calendario.classList.add('hidden');
+    if (calendario.matches(':popover-open')) calendario.hidePopover();
     dataBotao.setAttribute('aria-expanded', 'false');
   }
   dataBotao.addEventListener('click', () => {
-    const abrir = calendario.classList.contains('hidden');
+    const abrir = !calendario.matches(':popover-open');
     if (abrir) {
       mes = dataInput.value.slice(0, 7);
       renderCalendario();
-      calendario.classList.remove('hidden');
+      if (seletor.classList.contains('is-open')) seletor.querySelector('.premium-select__trigger').click();
+      calendario.showPopover();
+      atualizarPaineis();
       dataBotao.setAttribute('aria-expanded', 'true');
     } else fecharCalendario();
   });
@@ -2245,15 +2287,15 @@ function abrirModalBaixaConta(conta) {
     dataBotao.focus();
   });
   modal.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !calendario.classList.contains('hidden')) {
+    if (event.key === 'Escape' && calendario.matches(':popover-open')) {
       event.preventDefault();
       fecharCalendario();
       dataBotao.focus();
     }
   });
 
-  document.getElementById('fecharCrBaixa')?.addEventListener('click', () => modal.remove());
-  document.getElementById('cancelarCrBaixa')?.addEventListener('click', () => modal.remove());
+  document.getElementById('fecharCrBaixa')?.addEventListener('click', removerModal);
+  document.getElementById('cancelarCrBaixa')?.addEventListener('click', removerModal);
 
   document.getElementById('confirmarCrBaixa')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -2292,7 +2334,7 @@ function abrirModalBaixaConta(conta) {
 
       showMessage('Recebimento registrado com sucesso.', 'success');
 
-      modal.remove();
+      removerModal();
 
       await recarregar();
     } catch (error) {
@@ -2304,7 +2346,8 @@ function abrirModalBaixaConta(conta) {
   });
 
   modal.addEventListener('click', (event) => {
-    if (event.target === modal) modal.remove();
+    if (event.target === modal) removerModal();
+    else if (!event.target.closest('#crBaixaDataBotao') && calendario.matches(':popover-open')) fecharCalendario();
   });
 }
 
@@ -4455,9 +4498,9 @@ function _injectCrNcStyles() {
     }
     #crBaixaModal .cr-baixa-data-botao i { color: var(--primary); }
     #crBaixaModal .cr-baixa-data-botao:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    #crBaixaModal .cr-baixa-calendario { margin: 0 0 14px; padding: 12px; border: 1px solid var(--border);
+    #crBaixaModal .cr-baixa-calendario { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 12px; border: 1px solid var(--border);
       border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgba(15,23,42,.12); }
-    #crBaixaModal .cr-baixa-calendario.hidden { display: none; }
+    #crBaixaModal .cr-baixa-calendario:not(:popover-open) { display: none; }
     #crBaixaModal .cr-cal-header { display: flex; align-items: center; justify-content: space-between; text-transform: capitalize; }
     #crBaixaModal .cr-cal-header button, #crBaixaModal .cr-cal-grade button, #crBaixaModal .cr-cal-hoje {
       border: 0; background: transparent; color: var(--text); cursor: pointer; border-radius: 8px; font: inherit;
@@ -4479,7 +4522,7 @@ function _injectCrNcStyles() {
     #crBaixaModal .premium-select__trigger:focus-visible,
     #crBaixaModal .cr-bx-cell-input:focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
     #crBaixaModal .premium-select__menu {
-      position: static; margin-top: 6px; width: 100%; max-height: 190px; box-sizing: border-box;
+      position: fixed; inset: auto; margin: 0; max-height: min(240px, 60vh); box-sizing: border-box;
     }
     #crBaixaModal .premium-select__option { text-align: left; }
     #crBaixaModal .cr-bx-obs { min-height: 76px; resize: vertical; }
