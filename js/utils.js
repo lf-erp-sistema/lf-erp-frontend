@@ -1,3 +1,9 @@
+export function novoIdOperacao() {
+  if (globalThis.crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function todayFortaleza() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' });
 }

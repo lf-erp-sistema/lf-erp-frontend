@@ -284,6 +284,7 @@ function bindEvents() {
 }
 
 function bindLoginEvents() {
+  document.getElementById('retrySessionBtn')?.addEventListener('click', restoreAuthSession);
   const loginForm = document.getElementById('loginForm');
   const togglePasswordBtn = document.getElementById('togglePasswordBtn');
   const loginHelpBtn = document.getElementById('loginHelpBtn');
@@ -1081,7 +1082,7 @@ export async function setActiveView(view) {
   if (view === 'usuarios') view = 'configuracoes';
   const isCurrentView = view === AppState.currentView;
   if (view !== AppState.currentView) {
-    const openModal = Array.from(document.querySelectorAll('.modal-overlay:not(.hidden), [role="dialog"]:not([aria-hidden="true"]):not(.hidden)')).find(el => !el.closest('.hidden'));
+    const openModal = Array.from(document.querySelectorAll('.modal-overlay:not(.hidden), [role="dialog"]:not([aria-hidden="true"]):not(.hidden)')).find(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
     if (openModal) {
       const ok = await confirmarAcao(
         'Você tem uma janela aberta. Deseja sair e descartar as alterações não salvas?',
@@ -1514,6 +1515,8 @@ function restoreCurrentViewFromStorage() {
 }
 
 async function restoreAuthSession() {
+  const retry = document.getElementById('retrySessionBtn');
+  retry?.classList.add('hidden');
   const auth = getAuth();
 
   if (!auth?.authToken) {
@@ -1527,6 +1530,7 @@ async function restoreAuthSession() {
     // Timeout curto: se o servidor estiver dormindo, falha rápido e exibe o login
     // enquanto o warmupServer() (já iniciado) continua acordando o servidor em background.
     const meData = await validateSession(6000);
+    if (auth.authToken !== getAuth()?.authToken) return;
     if (meData) {
       AppState.user = { ...AppState.user, ...meData };
       AppState.empresaNomeExibicao = meData.empresa_nome_exibicao || AppState.empresaNomeExibicao;
@@ -1557,10 +1561,17 @@ async function restoreAuthSession() {
     showMainScreen();
     scheduleTokenRefresh();
     await setActiveView(AppState.currentView || 'inicio');
-    showToast('Sessão restaurada com sucesso.', 'success');
   } catch (error) {
-    handleLogout(false);
-    throw error;
+    const atual = getAuth()?.authToken;
+    if (atual && atual !== auth.authToken) return;
+    AppState.isAuthenticated = false;
+    showLoginScreen();
+    if (atual) {
+      retry?.classList.remove('hidden');
+      setLoginMessage('Não foi possível restabelecer a conexão. Tente novamente para continuar com sua sessão.', 'warning');
+    } else {
+      setLoginMessage('Sua sessão expirou. Entre novamente.', 'warning');
+    }
   }
 }
 
@@ -1824,6 +1835,7 @@ async function handleLogout(showMessage = true) {
   localStorage.removeItem(STORAGE_KEYS.currentView);
 
   desconectarSSE();
+  document.getElementById('retrySessionBtn')?.classList.add('hidden');
   const revogacao = authLogout();
   api.config._isRedirecting401 = false;
   showLoginScreen();

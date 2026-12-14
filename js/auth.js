@@ -87,12 +87,13 @@ export async function login(usuario, senha, remember = false, timeout) {
 }
 
 export async function validateSession(timeout) {
+  const token = getAuth()?.authToken;
   try {
     return await api.validateSession(timeout);
   } catch (error) {
     // Não encerrar sessão em falha de rede — apenas em resposta 401/403 do servidor
     const status = error?.status;
-    if (status === 401 || status === 403) {
+    if (token === getAuth()?.authToken && (status === 401 || status === 403)) {
       clearAuth();
     }
     throw error;
@@ -145,13 +146,15 @@ export function scheduleTokenRefresh() {
 
 async function _doRefresh() {
   if (_refreshInProgress) return;
-  if (!getAuth()?.authToken) return; // sessão encerrada — não re-agendar
+  const token = getAuth()?.authToken;
+  if (!token) return;
   _refreshInProgress = true;
   _refreshTimerId = null;
   try {
     const data = await api.refreshToken();
     const newToken = data?.token || data?.authToken;
-    if (!newToken) { scheduleTokenRefresh(); return; }
+    if (getAuth()?.authToken !== token) return;
+    if (!newToken) throw new Error('Renovação sem token.');
 
     const auth = getAuth();
     const isLocal = !!localStorage.getItem(AUTH_STORAGE_KEY);
@@ -169,7 +172,7 @@ async function _doRefresh() {
 
     scheduleTokenRefresh();
   } catch {
-    scheduleTokenRefresh();
+    if (getAuth()?.authToken === token) _refreshTimerId = setTimeout(_doRefresh, 30000);
   } finally {
     _refreshInProgress = false;
   }

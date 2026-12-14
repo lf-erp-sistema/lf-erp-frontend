@@ -1,6 +1,6 @@
 import api from './api.js';
 import { showToast, confirmarAcao } from './feedback.js';
-import { escapeHtml, buildFriendlyError } from './utils.js';
+import { todayFortaleza, escapeHtml, buildFriendlyError } from './utils.js';
 import { enhanceSelect } from './premiumSelect.js';
 
 const STATUS_LABEL = {
@@ -913,7 +913,7 @@ const NfeModule = {
             </div>
             <div class="form-field">
               <label>Data de emissão</label>
-              <input class="form-control" name="data_emissao" type="date" value="${new Date().toISOString().slice(0,10)}" />
+              <input class="form-control" name="data_emissao" type="date" value="${todayFortaleza()}" />
             </div>
           </div>
           <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">

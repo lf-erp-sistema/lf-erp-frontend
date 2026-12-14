@@ -13994,7 +13994,9 @@ body:not(.pdv-active) .empty-state {
   font: inherit;
   text-align: left;
 }
-.premium-select__option:hover,
+.premium-select__menu [role="listbox"] { display: grid; gap: 2px; }
+.premium-select__option:disabled { opacity: .55; cursor: default; }
+.premium-select__option:enabled:hover,
 .premium-select__option.is-selected {
   background: var(--primary-soft);
   color: var(--primary);

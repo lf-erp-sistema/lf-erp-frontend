@@ -1,4 +1,4 @@
-import { showToast } from './feedback.js';
+import { novoIdOperacao } from './utils.js';
 
 const PDV_DB_VERSION = 1;
 
@@ -8,16 +8,16 @@ export function setEmpresaId(id) {
   _empresaId = id ? String(id) : null;
 }
 
-function getDbName() {
-  if (!_empresaId) {
+function getDbName(empresaId) {
+  if (!empresaId) {
     throw new Error('[PDV Offline] _empresaId não definido — chame setEmpresaId() antes de usar o módulo.');
   }
-  return `lf_pdv_offline_${_empresaId}`;
+  return `lf_pdv_offline_${empresaId}`;
 }
 
-function openDB() {
+function openDB(empresaId = _empresaId) {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(getDbName(), PDV_DB_VERSION);
+    const req = indexedDB.open(getDbName(empresaId), PDV_DB_VERSION);
 
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
@@ -99,29 +99,21 @@ export async function getClientes() {
   }
 }
 
+function gravarFila(db, operacao) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vendas_pendentes', 'readwrite');
+    const pedido = operacao(tx.objectStore('vendas_pendentes'));
+    tx.oncomplete = () => resolve(pedido.result);
+    tx.onabort = () => reject(tx.error || new Error('Gravação local interrompida.'));
+    tx.onerror = () => reject(tx.error || pedido.error);
+  }).finally(() => db.close());
+}
+
 export async function salvarVendaPendente(venda) {
-  if (!_empresaId) {
-    console.error('[PDV Offline] setEmpresaId() não foi chamado antes de salvarVendaPendente(). Dados serão salvos no DB padrão compartilhado.');
-  }
-  const idempotency_key = (typeof crypto !== 'undefined' && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${(performance.now() * 1e6 | 0).toString(36)}-${Math.random().toString(36).slice(2)}`;
-  try {
-    const db = await openDB();
-    const req = db.transaction('vendas_pendentes', 'readwrite')
-      .objectStore('vendas_pendentes')
-      .add({ ...venda, idempotency_key, _queued_at: new Date().toLocaleString('sv-SE', { timeZone: 'America/Fortaleza' }).replace(' ', 'T') });
-    return new Promise((resolve, reject) => {
-      req.onsuccess = () => { db.close(); resolve(req.result); };
-      req.onerror = (e) => { db.close(); reject(e.target.error); };
-    });
-  } catch (err) {
-    console.warn('[PDV Offline] salvarVendaPendente:', err);
-    if (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
-      showToast('Armazenamento do dispositivo cheio. A venda offline não pôde ser salva. Conecte-se à internet e tente novamente.', 'error');
-    }
-    return null;
-  }
+  const db = await openDB();
+  return gravarFila(db, store => store.add({
+    ...venda, idempotency_key: venda.idempotency_key || novoIdOperacao(), _queued_at: new Date().toISOString()
+  }));
 }
 
 export async function getVendasPendentes(limit = 100) {
@@ -151,18 +143,9 @@ export async function contarVendasPendentes() {
   }
 }
 
-export async function removerVendaPendente(id) {
-  try {
-    const db = await openDB();
-    const tx = db.transaction('vendas_pendentes', 'readwrite');
-    tx.objectStore('vendas_pendentes').delete(id);
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => { db.close(); resolve(); };
-      tx.onerror = (e) => { db.close(); reject(e.target.error); };
-    });
-  } catch (err) {
-    console.warn('[PDV Offline] removerVendaPendente:', err);
-  }
+export async function removerVendaPendente(id, empresaId = _empresaId) {
+  const db = await openDB(empresaId);
+  await gravarFila(db, store => store.delete(id));
 }
 
 let _syncing = false;
@@ -170,15 +153,17 @@ let _syncing = false;
 export async function sincronizarVendas(postVendaFn) {
   if (_syncing) return { enviadas: 0, erros: 0 };
   _syncing = true;
+  const empresaId = _empresaId;
   let enviadas = 0;
   let erros = 0;
   try {
     const pendentes = await getVendasPendentes(50);
     for (const venda of pendentes) {
+      if (empresaId !== _empresaId) break;
       try {
         const { id: localId, _queued_at, ...payload } = venda;
         await postVendaFn(payload);
-        await removerVendaPendente(localId);
+        await removerVendaPendente(localId, empresaId);
         enviadas++;
       } catch (err) {
         console.error('[PDV Offline] sincronizarVendas: erro ao sincronizar venda:', err);

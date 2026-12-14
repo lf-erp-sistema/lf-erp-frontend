@@ -144,3 +144,19 @@
   .dash-month-nav-group { flex: 0 1 auto; }
   .dash-toolbar__right { margin-left: auto; flex-wrap: wrap; }
 }
+
+@media screen and (max-width: 600px) {
+  :is(#produtosContainer, #clientesContainer, #fornecedoresContainer, #contasReceberContainer, #contasPagarContainer) .cl-tb-kpi-lbl {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  #contasReceberContainer .lista-receber:not(:has(.lista-completa input:checked)) table.cr-table {
+    table-layout: auto;
+    width: 100%;
+  }
+  #contasReceberContainer .lista-receber:not(:has(.lista-completa input:checked)) th:nth-child(4) {
+    min-width: 5rem;
+    width: auto;
+    white-space: nowrap;
+  }
+}

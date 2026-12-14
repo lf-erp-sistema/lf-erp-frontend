@@ -5,10 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Impressão de Etiquetas — LF ERP</title>
 
-  <!-- Fonte de código de barras Code 39 (sem JS, apenas CSS) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha384-/o6I2CkkWC//PSjvWC/eYN7l3xM3tJm8ZzVkCOfp//W05QcE3mlGskpoHB6XqI+B" crossorigin="anonymous" />
 
   <style>
@@ -119,17 +115,10 @@
       line-height: 1;
     }
 
-    .etiqueta__barcode {
-      font-family: 'Libre Barcode 39 Text', sans-serif;
-      font-size: 32px;
-      line-height: 1;
-      color: #000;
-      letter-spacing: -1px;
-      max-width: 100%;
-      overflow: hidden;
-      margin-top: 2px;
-    }
-
+    .etiqueta__barcode { width: 100%; text-align: center; color: #000; margin-top: 2px; }
+    .etiqueta__barcode svg { display: block; width: 100%; height: 10mm; fill: #000; background: #fff; }
+    .etiqueta__barcode small { font: 10px monospace; }
+    .etiqueta__codigo-invalido { color: #932525; }
     .etiqueta--sem-barcode .etiqueta__barcode { display: none; }
 
     #semDados {

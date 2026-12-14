@@ -3,6 +3,14 @@ import { showToast, confirmarAcao } from './feedback.js';
 import { escapeHtml, buildFriendlyError } from './utils.js';
 import { enhanceSelect } from './premiumSelect.js';
 
+function formatarDataOS(valor) {
+  if (!valor) return '—';
+  const civil = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (civil) return `${civil[3]}/${civil[2]}/${civil[1]}`;
+  const data = new Date(valor);
+  return Number.isNaN(data.getTime()) ? '—' : data.toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' });
+}
+
 const STATUS_LABEL = {
   aberta:           'Aberta',
   diagnostico:      'Em Diagnóstico',
@@ -41,6 +49,7 @@ const OrdensServicoModule = {
     filtroStatus: '',
     busca: '',
     carregando: false,
+    consulta: 0,
     paginaAtual: 0,
     porPagina: 25
   },
@@ -52,7 +61,7 @@ const OrdensServicoModule = {
   },
 
   async load() {
-    if (this.state.carregando) return;
+    const consulta = ++this.state.consulta;
     this.state.carregando = true;
     const tbody = document.getElementById('osTbody');
     if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="padding:0"><div class="module-skeleton" style="padding:12px">${
@@ -64,14 +73,16 @@ const OrdensServicoModule = {
       if (this.state.busca)        q.busca   = this.state.busca;
 
       const result = await api.getOrdensServico(q);
+      if (consulta !== this.state.consulta) return;
       this.state.ordens = result?.ordens || [];
       this.state.total  = result?.total  || 0;
       this.renderLista();
     } catch (err) {
+      if (consulta !== this.state.consulta) return;
       console.error('[os] load:', err);
       if (tbody) tbody.innerHTML = `<tr><td colspan="10"><div class="module-feedback module-feedback--error" style="margin:12px">${escapeHtml(buildFriendlyError(err))}</div></td></tr>`;
     } finally {
-      this.state.carregando = false;
+      if (consulta === this.state.consulta) this.state.carregando = false;
     }
   },
 
@@ -93,7 +104,7 @@ const OrdensServicoModule = {
               </button>`).join('')}
           </div>
           <div style="display:flex;gap:8px;align-items:center">
-            <input type="search" id="osBusca" class="input-sm" placeholder="Buscar cliente ou equipamento..." value="${this.state.busca}" style="min-width:220px">
+            <input type="search" id="osBusca" class="input-sm" placeholder="Buscar cliente ou equipamento..." value="${escapeHtml(this.state.busca)}" style="min-width:220px">
             <button class="btn btn-light" id="osAtualizarBtn"><i class="fa-solid fa-rotate"></i> Atualizar</button>
             <button class="btn btn-primary" id="osNovaBtn"><i class="fa-solid fa-plus"></i> Nova OS</button>
           </div>
@@ -149,7 +160,7 @@ const OrdensServicoModule = {
       const filtro = this.state.filtroStatus;
       tbody.innerHTML = `<tr><td colspan="10"><div class="os-empty">
         <i class="fa-solid fa-screwdriver-wrench"></i>
-        <strong>${filtro ? `Nenhuma OS com status "${STATUS_LABEL[filtro] || filtro}"` : 'Nenhuma ordem encontrada'}</strong>
+        <strong>${filtro ? `Nenhuma OS com status "${escapeHtml(STATUS_LABEL[filtro] || filtro)}"` : 'Nenhuma ordem encontrada'}</strong>
         <p>${filtro ? 'Tente selecionar outro filtro de status.' : 'Crie a primeira OS clicando em "Nova OS".'}</p>
       </div></td></tr>`;
       const contador = document.getElementById('osContador');
@@ -159,7 +170,6 @@ const OrdensServicoModule = {
     }
 
     const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
     const trunc = (t, n = 40) => t && t.length > n ? t.slice(0, n) + '...' : (t || '—');
 
     const contador = document.getElementById('osContador');
@@ -170,24 +180,24 @@ const OrdensServicoModule = {
       const equip = [os.equipamento_tipo, os.equipamento_marca, os.equipamento_modelo].filter(Boolean).join(' · ') || '—';
       return `
         <tr>
-          <td><strong>${os.numero}</strong></td>
-          <td>${os.cliente_nome || '—'}<br><small class="text-muted">${os.cliente_telefone || ''}</small></td>
-          <td title="${equip}">${trunc(equip, 35)}</td>
-          <td title="${os.problema_relatado || ''}">${trunc(os.problema_relatado, 35)}</td>
-          <td>${os.tecnico || '—'}</td>
+          <td><strong>${escapeHtml(os.numero)}</strong></td>
+          <td>${escapeHtml(os.cliente_nome || '—')}<br><small class="text-muted">${escapeHtml(os.cliente_telefone || '')}</small></td>
+          <td title="${escapeHtml(equip)}">${escapeHtml(trunc(equip, 35))}</td>
+          <td title="${escapeHtml(os.problema_relatado || '')}">${escapeHtml(trunc(os.problema_relatado, 35))}</td>
+          <td>${escapeHtml(os.tecnico || '—')}</td>
           <td style="font-variant-numeric:tabular-nums">${fmt(os.valor_total)}</td>
-          <td>${fmtData(os.data_entrada)}</td>
-          <td>${fmtData(os.data_prevista)}</td>
-          <td><span class="badge ${STATUS_BADGE[os.status] || ''}">${STATUS_LABEL[os.status] || os.status}</span></td>
+          <td>${formatarDataOS(os.data_entrada)}</td>
+          <td>${formatarDataOS(os.data_prevista)}</td>
+          <td><span class="badge ${STATUS_BADGE[os.status] || ''}">${escapeHtml(STATUS_LABEL[os.status] || os.status)}</span></td>
           <td>
             <div class="os-row-actions" aria-label="Ações da ordem de serviço">
-              <button class="btn-icon btn-icon--sm" data-os-editar="${os.id}" title="Editar" aria-label="Editar"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn-icon btn-icon--sm" data-os-imprimir="${os.id}" title="Imprimir OS" aria-label="Imprimir OS"><i class="fa-solid fa-print"></i></button>
-              ${prox ? `<button class="btn-icon btn-icon--sm btn-icon--success" data-os-avancar="${os.id}" data-os-prox="${prox}" title="Avançar para: ${STATUS_LABEL[prox]}" aria-label="Avançar para: ${STATUS_LABEL[prox]}"><i class="fa-solid fa-arrow-right"></i></button>` : ''}
+              <button class="btn-icon btn-icon--sm" data-os-editar="${escapeHtml(os.id)}" title="Editar" aria-label="Editar"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn-icon btn-icon--sm" data-os-imprimir="${escapeHtml(os.id)}" title="Imprimir OS" aria-label="Imprimir OS"><i class="fa-solid fa-print"></i></button>
+              ${prox ? `<button class="btn-icon btn-icon--sm btn-icon--success" data-os-avancar="${escapeHtml(os.id)}" data-os-prox="${prox}" title="Avançar para: ${STATUS_LABEL[prox]}" aria-label="Avançar para: ${STATUS_LABEL[prox]}"><i class="fa-solid fa-arrow-right"></i></button>` : ''}
               ${os.status !== 'entregue' && os.status !== 'cancelada'
-                ? `<button class="btn-icon btn-icon--sm btn-icon--danger" data-os-cancelar="${os.id}" title="Cancelar OS" aria-label="Cancelar OS"><i class="fa-solid fa-ban"></i></button>`
+                ? `<button class="btn-icon btn-icon--sm btn-icon--danger" data-os-cancelar="${escapeHtml(os.id)}" title="Cancelar OS" aria-label="Cancelar OS"><i class="fa-solid fa-ban"></i></button>`
                 : ''}
-              <button class="btn-icon btn-icon--sm btn-icon--danger" data-os-excluir="${os.id}" title="Excluir" aria-label="Excluir"><i class="fa-solid fa-trash"></i></button>
+              <button class="btn-icon btn-icon--sm btn-icon--danger" data-os-excluir="${escapeHtml(os.id)}" title="Excluir" aria-label="Excluir"><i class="fa-solid fa-trash"></i></button>
             </div>
           </td>
         </tr>`;
@@ -242,12 +252,12 @@ const OrdensServicoModule = {
         <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
           <div class="form-field">
             <label class="form-label">Cliente</label>
-            <input type="text" id="osClienteNome" class="input" placeholder="Nome do cliente" value="${os?.cliente_nome || ''}">
-            <input type="hidden" id="osClienteId" value="${os?.cliente_id || ''}">
+            <input type="text" id="osClienteNome" class="input" placeholder="Nome do cliente" value="${escapeHtml(os?.cliente_nome || '')}">
+            <input type="hidden" id="osClienteId" value="${escapeHtml(os?.cliente_id || '')}">
           </div>
           <div class="form-field">
             <label class="form-label">Técnico Responsável</label>
-            <input type="text" id="osTecnico" class="input" placeholder="Nome do técnico" value="${os?.tecnico || ''}">
+            <input type="text" id="osTecnico" class="input" placeholder="Nome do técnico" value="${escapeHtml(os?.tecnico || '')}">
           </div>
         </div>
 
@@ -263,15 +273,15 @@ const OrdensServicoModule = {
             </div>
             <div class="form-field">
               <label class="form-label">Marca</label>
-              <input type="text" id="osEquipMarca" class="input" placeholder="Ex: Samsung" value="${os?.equipamento_marca || ''}">
+              <input type="text" id="osEquipMarca" class="input" placeholder="Ex: Samsung" value="${escapeHtml(os?.equipamento_marca || '')}">
             </div>
             <div class="form-field">
               <label class="form-label">Modelo</label>
-              <input type="text" id="osEquipModelo" class="input" placeholder="Ex: Galaxy A54" value="${os?.equipamento_modelo || ''}">
+              <input type="text" id="osEquipModelo" class="input" placeholder="Ex: Galaxy A54" value="${escapeHtml(os?.equipamento_modelo || '')}">
             </div>
             <div class="form-field">
               <label class="form-label">Nº Série / IMEI</label>
-              <input type="text" id="osEquipSerie" class="input" placeholder="Nº série ou IMEI" value="${os?.equipamento_serie || ''}">
+              <input type="text" id="osEquipSerie" class="input" placeholder="Nº série ou IMEI" value="${escapeHtml(os?.equipamento_serie || '')}">
             </div>
           </div>
         </div>
@@ -279,17 +289,17 @@ const OrdensServicoModule = {
         <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
           <div class="form-field">
             <label class="form-label">Problema Relatado *</label>
-            <textarea id="osProblema" class="input" rows="3" placeholder="Descreva o defeito informado pelo cliente">${os?.problema_relatado || ''}</textarea>
+            <textarea id="osProblema" class="input" rows="3" placeholder="Descreva o defeito informado pelo cliente">${escapeHtml(os?.problema_relatado || '')}</textarea>
           </div>
           <div class="form-field">
             <label class="form-label">Diagnóstico Técnico</label>
-            <textarea id="osDiagnostico" class="input" rows="3" placeholder="Diagnóstico após análise">${os?.diagnostico || ''}</textarea>
+            <textarea id="osDiagnostico" class="input" rows="3" placeholder="Diagnóstico após análise">${escapeHtml(os?.diagnostico || '')}</textarea>
           </div>
         </div>
 
         <div class="form-field" style="margin-bottom:16px">
           <label class="form-label">Serviços Realizados</label>
-          <textarea id="osServicos" class="input" rows="2" placeholder="Descreva os serviços executados">${os?.servicos_realizados || ''}</textarea>
+          <textarea id="osServicos" class="input" rows="2" placeholder="Descreva os serviços executados">${escapeHtml(os?.servicos_realizados || '')}</textarea>
         </div>
 
         <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:16px">
@@ -322,11 +332,11 @@ const OrdensServicoModule = {
           </div>
           <div class="form-field">
             <label class="form-label">Previsão de Entrega</label>
-            <input type="date" id="osDataPrevista" class="input" value="${fmtDate(os?.data_prevista)}">
+            <input type="date" id="osDataPrevista" class="input" value="${escapeHtml(fmtDate(os?.data_prevista))}">
           </div>
           <div class="form-field">
             <label class="form-label">Observações</label>
-            <input type="text" id="osObs" class="input" placeholder="Informações adicionais" value="${os?.observacoes || ''}">
+            <input type="text" id="osObs" class="input" placeholder="Informações adicionais" value="${escapeHtml(os?.observacoes || '')}">
           </div>
         </div>
 
@@ -413,8 +423,8 @@ const OrdensServicoModule = {
     row.className = 'os-item-row';
     row.style.cssText = 'display:grid;grid-template-columns:1fr 80px 100px 100px 28px;gap:6px;margin-bottom:6px;align-items:center';
     row.innerHTML = `
-      <input type="text"   class="input input-sm os-item-desc"  placeholder="Descrição da peça/serviço" value="${item?.descricao || ''}">
-      <input type="number" class="input input-sm os-item-qty"   placeholder="Qtd"   step="0.001" min="0" value="${item?.quantidade || 1}">
+      <input type="text"   class="input input-sm os-item-desc"  placeholder="Descrição da peça/serviço" value="${escapeHtml(item?.descricao || '')}">
+      <input type="number" class="input input-sm os-item-qty"   placeholder="Qtd"   step="0.001" min="0" value="${escapeHtml(item?.quantidade || 1)}">
       <input type="text"   class="input input-sm os-item-vunit" placeholder="R$ unit." value="${item ? Number(item.valor_unitario).toFixed(2).replace('.', ',') : ''}">
       <input type="text"   class="input input-sm os-item-vtotal" placeholder="Total" readonly style="background:var(--bg-subtle,#f8f9fa)">
       <button type="button" class="btn-icon btn-icon--sm btn-icon--danger os-item-rm" title="Remover" aria-label="Remover"><i class="fa-solid fa-trash"></i></button>`;
@@ -505,7 +515,6 @@ const OrdensServicoModule = {
     try {
       const { ordem: os, itens } = await api.getOrdemServico(id);
       const fmt    = (v)  => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-      const fmtD   = (d)  => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
       const equip  = escapeHtml([os.equipamento_tipo, os.equipamento_marca, os.equipamento_modelo].filter(Boolean).join(' — ') || '—');
 
       const itensHtml = itens.length
@@ -523,7 +532,7 @@ const OrdensServicoModule = {
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<title>OS ${os.numero}</title>
+<title>OS ${escapeHtml(os.numero)}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Arial, sans-serif; font-size: 11px; color: #111; padding: 20px; }
@@ -565,9 +574,9 @@ const OrdensServicoModule = {
     <p>Manutenção de Celulares e Computadores</p>
   </div>
   <div class="header-right">
-    <div class="os-num">${os.numero}</div>
-    <div class="status-badge">${STATUS_LABEL[os.status] || os.status}</div><br>
-    <small>Abertura: ${fmtD(os.data_entrada)}</small>
+    <div class="os-num">${escapeHtml(os.numero)}</div>
+    <div class="status-badge">${escapeHtml(STATUS_LABEL[os.status] || os.status)}</div><br>
+    <small>Abertura: ${formatarDataOS(os.data_entrada)}</small>
   </div>
 </div>
 
@@ -594,8 +603,8 @@ const OrdensServicoModule = {
 
 <div class="grid3">
   <div class="field"><label>Técnico Responsável</label><span>${escapeHtml(os.tecnico || '—')}</span></div>
-  <div class="field"><label>Previsão de Entrega</label><span>${fmtD(os.data_prevista)}</span></div>
-  <div class="field"><label>Data de Conclusão</label><span>${fmtD(os.data_conclusao)}</span></div>
+  <div class="field"><label>Previsão de Entrega</label><span>${formatarDataOS(os.data_prevista)}</span></div>
+  <div class="field"><label>Data de Conclusão</label><span>${formatarDataOS(os.data_conclusao)}</span></div>
 </div>
 
 <h2>Peças e Insumos</h2>
@@ -804,7 +813,7 @@ ${os.observacoes ? `<div class="field" style="margin-bottom:12px"><label>Observa
       lista.innerHTML = servicos.map(s => `
         <div class="os-catalogo-item"
              data-catalogo-nome="${escapeHtml(s.nome || '')}"
-             data-catalogo-valor="${s.valor_padrao || 0}"
+             data-catalogo-valor="${escapeHtml(s.valor_padrao || 0)}"
              style="padding:6px 8px;cursor:pointer;border-radius:4px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border)">
           <span>${escapeHtml(s.nome || '')}</span>
           <span style="color:var(--text-muted);font-size:11px;white-space:nowrap;margin-left:8px">${escapeHtml(s.categoria || '')}</span>
@@ -833,7 +842,7 @@ ${os.observacoes ? `<div class="field" style="margin-bottom:12px"><label>Observa
     if (!chips) return;
 
     chips.innerHTML = `<button class="btn-inline btn-inline--active" data-cat-chip="" style="font-size:11px;padding:2px 8px">Todos</button>` +
-      categorias.map(cat => `<button class="btn-inline" data-cat-chip="${cat.replace(/"/g, '&quot;')}" style="font-size:11px;padding:2px 8px">${cat}</button>`).join('');
+      categorias.map(cat => `<button class="btn-inline" data-cat-chip="${escapeHtml(cat)}" style="font-size:11px;padding:2px 8px">${escapeHtml(cat)}</button>`).join('');
 
     chips.querySelectorAll('[data-cat-chip]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -851,7 +860,7 @@ ${os.observacoes ? `<div class="field" style="margin-bottom:12px"><label>Observa
     if (!el) return;
     if (!msg) { el.innerHTML = ''; return; }
     const cls = { info: 'feedback--info', error: 'feedback--error', warning: 'feedback--warning', success: 'feedback--success' }[type] || '';
-    el.innerHTML = `<div class="feedback ${cls}">${msg}</div>`;
+    el.innerHTML = `<div class="feedback ${cls}">${escapeHtml(msg)}</div>`;
   }
 };
 

@@ -1,7 +1,7 @@
 'use strict';
 import api from './api.js';
 import { showToast, confirmarAcao } from './feedback.js';
-import { escapeHtml, buildFriendlyError, maskPhone, maskCPF } from './utils.js';
+import { todayFortaleza, escapeHtml, buildFriendlyError, maskPhone, maskCPF } from './utils.js';
 import { enhanceSelect } from './premiumSelect.js';
 
 function maskDate(v) {
@@ -1141,7 +1141,7 @@ const AT = {
               </div>
               <div>
                 <label class="at-form-label">Data início</label>
-                <input class="at-form-input" id="atGarInicio" type="date" value="${new Date().toISOString().slice(0,10)}">
+                <input class="at-form-input" id="atGarInicio" type="date" value="${todayFortaleza()}">
               </div>
               <div class="at-form-full">
                 <label class="at-form-label">Condições / exclusões</label>

@@ -48,7 +48,7 @@ async function portalRequest(path, options = {}) {
   });
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.erro || `HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.erro || `HTTP ${res.status}`), { status: res.status, codigo: data.codigo });
   return data;
 }
 
@@ -88,6 +88,7 @@ function setContent(html) {
 // ── UI: Login ────────────────────────────────────────────────────────────────
 
 function showLogin() {
+  tabRequest++;
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('appScreen').style.display = 'none';
 }
@@ -101,6 +102,7 @@ function showApp(payload) {
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 
+let tabRequest = 0;
 let currentTab = 'resumo';
 
 function bindTabs() {
@@ -115,25 +117,34 @@ function bindTabs() {
 }
 
 async function loadTab(tab) {
+  const requestId = ++tabRequest;
   setContent('<div class="loading-spin"><i class="fa-solid fa-spinner fa-spin"></i> Carregando...</div>');
   try {
-    if (tab === 'resumo')  await renderResumo();
-    if (tab === 'titulos') await renderTitulos();
-    if (tab === 'compras') await renderCompras();
+    if (tab === 'resumo')  await renderResumo(requestId);
+    if (tab === 'titulos') await renderTitulos(requestId);
+    if (tab === 'compras') await renderCompras(requestId);
   } catch (err) {
-    if (err.message?.includes('403') || err.message?.includes('Token')) {
+    if (requestId !== tabRequest) return;
+    // As leituras autenticadas do portal também usam 403 para acesso revogado.
+    if (err.status === 401 || err.status === 403) {
       clearToken();
       showLogin();
+      const aviso = document.getElementById('loginError');
+      aviso.textContent = err.message || 'Entre novamente para acessar o portal.';
+      aviso.style.display = 'block';
       return;
     }
-    setContent(`<div class="empty-msg"><i class="fa-solid fa-circle-exclamation"></i><br>${esc(err.message || 'Erro ao carregar dados.')}</div>`);
+    setContent(`<div class="empty-msg" role="alert">${esc(err.message || 'Erro ao carregar dados.')}<br>
+      <button type="button" id="portalRetry">Tentar novamente</button></div>`);
+    document.getElementById('portalRetry').addEventListener('click', () => loadTab(tab));
   }
 }
 
 // ── Resumo ───────────────────────────────────────────────────────────────────
 
-async function renderResumo() {
+async function renderResumo(requestId) {
   const data = await portalRequest('/portal/resumo');
+  if (requestId !== tabRequest) return;
 
   const alertaAtrasado = Number(data.total_atrasado || 0) > 0
     ? `<div style="background:var(--danger-soft);border:1px solid #fca5a5;border-radius:12px;padding:14px 16px;margin-bottom:20px;color:var(--danger);font-size:13px;font-weight:600">
@@ -172,8 +183,9 @@ async function renderResumo() {
 
 // ── Títulos ──────────────────────────────────────────────────────────────────
 
-async function renderTitulos() {
+async function renderTitulos(requestId) {
   const data = await portalRequest('/portal/titulos');
+  if (requestId !== tabRequest) return;
   const titulos = data.titulos || [];
 
   if (!titulos.length) {
@@ -211,8 +223,9 @@ async function renderTitulos() {
 
 // ── Compras ──────────────────────────────────────────────────────────────────
 
-async function renderCompras() {
+async function renderCompras(requestId) {
   const data = await portalRequest('/portal/vendas');
+  if (requestId !== tabRequest) return;
   const vendas = data.vendas || [];
 
   if (!vendas.length) {
@@ -251,12 +264,12 @@ async function renderCompras() {
 // ── Init ─────────────────────────────────────────────────────────────────────
 
 function init() {
+  bindTabs();
   // Verifica sessão existente
   const payload = getPayload();
   if (payload && payload.tipo === 'cliente' && payload.exp * 1000 > Date.now()) {
     showApp(payload);
-    bindTabs();
-    loadTab('resumo');
+    document.querySelector('[data-tab="resumo"]').click();
   } else {
     clearToken();
     showLogin();
@@ -307,8 +320,7 @@ async function handleLogin() {
     saveToken(result.token);
     const payload = getPayload();
     showApp(payload);
-    bindTabs();
-    loadTab('resumo');
+    document.querySelector('[data-tab="resumo"]').click();
   } catch (e) {
     err.textContent = e.message || 'Erro ao entrar. Verifique seus dados.';
     err.style.display = 'block';

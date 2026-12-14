@@ -1,11 +1,16 @@
-const CACHE_NAME = 'lf-erp-v2';
+const CACHE_NAME = 'lf-erp-v3';
 
 const SHELL = [
   '/index.html',
   '/admin.html',
   '/css/style.css',
   '/css/operacao.css',
-  '/manifest.json',
+  '/manifest.json', '/icons/icon.svg', '/assets/lf-erp-wordmark-960.png',
+  '/js/app.js', '/js/api.js', '/js/auth.js', '/js/dashboard.js', '/js/feedback.js', '/js/utils.js',
+  '/js/pdv.js', '/js/pdvOffline.js', '/js/theme-init.js', '/js/sentry-init.js',
+  '/js/adminGuard.js', '/js/admin.js',
+  '/etiquetas.html', '/js/etiquetas.js', '/orcamento-pdf.html', '/js/orcamento-pdf.js',
+  '/pdv-cliente.html', '/js/pdv-cliente.js', '/checkout.html', '/js/checkout.js', '/portal.html', '/js/portal.js',
 ];
 
 // Instala e pré-cacheia o shell mínimo
@@ -30,35 +35,22 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Estratégia network-first com fallback para cache
-// Requisições cross-origin (API no Render, CDNs) passam direto sem interceptação
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-
-  const url = new URL(e.request.url);
-
-  // Não interceptar recursos externos (API Render, Google Fonts, CDN Font Awesome)
-  if (url.origin !== self.location.origin) return;
-
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        // Cacheia respostas bem-sucedidas do próprio domínio
-        if (res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
-        }
-        return res;
-      })
-      .catch(() =>
-        // Fallback para cache; se não tiver, retorna index.html para navegação
-        caches.match(e.request).then(
-          (cached) =>
-            cached ||
-            (e.request.headers.get('Accept')?.includes('text/html')
-              ? caches.match('/index.html')
-              : Response.error())
-        )
-      )
-  );
+// Somente arquivos da interface entram no cache. Respostas da API ficam na rede.
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  const pagina = url.pathname === '/' ? '/index.html' : url.pathname;
+  if (!SHELL.includes(pagina) && !/^\/(js|css|icons|assets)\//.test(pagina)) return;
+  const resposta = fetch(req);
+  event.waitUntil(resposta.then(res => {
+    if (res.ok && !res.redirected) {
+      const copia = res.clone();
+      return caches.open(CACHE_NAME).then(cache => cache.put(pagina, copia));
+    }
+  }).catch(() => {}));
+  event.respondWith(resposta.catch(async () => {
+    const cache = await caches.open(CACHE_NAME);
+    return (await cache.match(pagina)) || Response.error();
+  }));
 });

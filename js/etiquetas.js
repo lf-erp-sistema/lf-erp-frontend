@@ -1,7 +1,7 @@
 /**
  * etiquetas.js — LF ERP
  * Módulo de impressão de etiquetas. Standalone, sem dependências externas de JS.
- * Barcode gerado via fonte CSS "Libre Barcode 39 Text" (Code 39).
+ * Código de barras Code 39 desenhado no próprio documento para impressão.
  *
  * Recebe dados via localStorage['lf_erp_etiquetas']:
  *   [{ nome, preco, codigo_barras, categoria, empresa_nome, variacao, quantidade }]
@@ -31,18 +31,44 @@
   }
 
   // ── Gera HTML de uma etiqueta ────────────────────────────────────────────
+  const alfabeto = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*';
+  // Cada bit indica se o elemento correspondente de Code 39 é largo.
+  const padroes = [
+    0x034, 0x121, 0x061, 0x160, 0x031, 0x130, 0x070, 0x025, 0x124, 0x064,
+    0x109, 0x049, 0x148, 0x019, 0x118, 0x058, 0x00d, 0x10c, 0x04c, 0x01c,
+    0x103, 0x043, 0x142, 0x013, 0x112, 0x052, 0x007, 0x106, 0x046, 0x016,
+    0x181, 0x0c1, 0x1c0, 0x091, 0x190, 0x0d0, 0x085, 0x184, 0x0c4, 0x0a8,
+    0x0a2, 0x08a, 0x02a, 0x094
+  ];
+
+  function codigoDeBarras(codigo) {
+    if (!/^[0-9A-Z. $/+%-]+$/.test(codigo)) {
+      return `<small class="etiqueta__codigo-invalido">Código incompatível com Code 39: ${esc(codigo)}</small>`;
+    }
+    let x = 10; // Margem de leitura de dez módulos em cada lado.
+    const barras = [];
+    for (const caractere of `*${codigo}*`) {
+      const padrao = padroes[alfabeto.indexOf(caractere)];
+      for (let i = 0; i < 9; i++) {
+        const largura = padrao & (1 << (8 - i)) ? 3 : 1;
+        if (i % 2 === 0) barras.push(`<rect x="${x}" width="${largura}" height="32"/>`);
+        x += largura;
+      }
+      x++;
+    }
+    return `<div class="etiqueta__barcode"><svg aria-hidden="true" viewBox="0 0 ${x + 9} 32" preserveAspectRatio="none">${barras.join('')}</svg><small>${esc(codigo)}</small></div>`;
+  }
+
   function renderEtiqueta(item, mostrarBarcode) {
-    const temBarcode = mostrarBarcode && item.codigo_barras && String(item.codigo_barras).trim();
-    // Code 39: envolver em * (start/stop character)
-    const barcodeText = temBarcode ? `*${item.codigo_barras.trim().toUpperCase()}*` : '';
+    const codigo = mostrarBarcode ? String(item.codigo_barras ?? '').trim().toUpperCase() : '';
 
     return `
-      <div class="etiqueta${temBarcode ? '' : ' etiqueta--sem-barcode'}">
+      <div class="etiqueta${codigo ? '' : ' etiqueta--sem-barcode'}">
         <div class="etiqueta__empresa">${esc(item.empresa_nome || 'LF ERP')}</div>
         <div class="etiqueta__nome">${esc(item.nome || 'Produto')}</div>
         ${item.variacao ? `<div class="etiqueta__variacao">${esc(item.variacao)}</div>` : ''}
         <div class="etiqueta__preco">${fmtPreco(item.preco)}</div>
-        ${temBarcode ? `<div class="etiqueta__barcode">${esc(barcodeText)}</div>` : ''}
+        ${codigo ? codigoDeBarras(codigo) : ''}
       </div>
     `;
   }
@@ -80,6 +106,9 @@
         ${html}
       </div>
     `;
+    const imprimir = document.getElementById('btnImprimir');
+    imprimir.disabled = Boolean(preview.querySelector('.etiqueta__codigo-invalido'));
+    imprimir.title = imprimir.disabled ? 'Revise os códigos ou desmarque Código de barras para imprimir.' : '';
   }
 
   // ── Escape HTML ──────────────────────────────────────────────────────────

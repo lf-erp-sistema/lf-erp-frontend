@@ -50,11 +50,13 @@ async function _readCatalogCache(catalogo, loader, { force = false } = {}) {
 
   const pending = Promise.resolve(loader())
     .then((value) => {
-      _catalogCache.set(key, { value, createdAt: Date.now() });
+      if (_catalogCache.get(key)?.pending === pending) {
+        _catalogCache.set(key, { value, createdAt: Date.now() });
+      }
       return value;
     })
     .catch((error) => {
-      _catalogCache.delete(key);
+      if (_catalogCache.get(key)?.pending === pending) _catalogCache.delete(key);
       throw error;
     });
   _catalogCache.set(key, { pending, createdAt: now });
@@ -169,8 +171,10 @@ async function parseResponse(response) {
   let payload = null;
 
   try {
+    if (response.status === 204 || response.status === 205) return null;
     payload = isJson ? await response.json() : await response.text();
   } catch (error) {
+    if (response.ok) throw new Error('Resposta incompleta do servidor. Tente confirmar a operação novamente.');
     payload = null;
   }
 
@@ -252,6 +256,7 @@ async function performRequest(path, options = {}) {
   try {
     const response = await fetch(url, fetchOptions);
     const encerrarSessao = () => {
+      if (!fetchOptions.headers.Authorization || fetchOptions.headers.Authorization !== `Bearer ${getAuthToken()}`) return;
       if (API_CONFIG._isRedirecting401) return;
       API_CONFIG._isRedirecting401 = true;
       if (typeof window !== 'undefined') {
@@ -952,7 +957,7 @@ async function getContaReceberDetalhe(id) {
 
 async function getContasReceberClientes(options = {}) {
   const empresa = ensureEmpresa();
-  return _readCatalogCache('clientes-financeiro', () => request(`/contas-receber-clientes/${empresa}`, {
+  return _readCatalogCache('clientes-financeiro', () => performRequest(`/contas-receber-clientes/${empresa}`, {
     method: 'GET',
     query: { empresa_id: getEmpresaId() }
   }), options);
@@ -999,7 +1004,7 @@ async function getContaPagarDetalhe(id) {
 
 async function getContasPagarFornecedores(options = {}) {
   const empresa = ensureEmpresa();
-  return _readCatalogCache('fornecedores-financeiro', () => request(`/contas-pagar-fornecedores/${empresa}`, {
+  return _readCatalogCache('fornecedores-financeiro', () => performRequest(`/contas-pagar-fornecedores/${empresa}`, {
     method: 'GET',
     query: { empresa_id: getEmpresaId() }
   }), options);

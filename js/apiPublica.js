@@ -57,6 +57,13 @@ const ApiPublicaModule = {
 
   // ── API Keys ──────────────────────────────────────────────────────────────
 
+  renderErro(el, erro) {
+    if (!el) return;
+    el.innerHTML = `<p role="alert" class="module-feedback module-feedback--error">${esc(buildFriendlyError(erro))}</p>
+      <button type="button" class="btn btn-light">Tentar novamente</button>`;
+    el.querySelector('button').addEventListener('click', () => this.loadTab(this.state.tab));
+  },
+
   async loadChaves() {
     const el = document.getElementById('apipubContent');
     if (el) el.innerHTML = `<div class="module-skeleton" style="padding:16px">${
@@ -67,7 +74,7 @@ const ApiPublicaModule = {
       this.state.chaves = data.chaves || [];
       this.renderChaves();
     } catch (err) {
-      showToast(buildFriendlyError(err), 'error');
+      this.renderErro(el, err);
     }
   },
 
@@ -179,7 +186,7 @@ const ApiPublicaModule = {
       this.state.endpoints = data.endpoints || [];
       this.renderEndpoints();
     } catch (err) {
-      showToast(buildFriendlyError(err), 'error');
+      this.renderErro(el, err);
     }
   },
 
@@ -331,7 +338,7 @@ const ApiPublicaModule = {
       this.state.logs = data.logs || [];
       this.renderLogs();
     } catch (err) {
-      showToast(buildFriendlyError(err), 'error');
+      this.renderErro(el, err);
     }
   },
 

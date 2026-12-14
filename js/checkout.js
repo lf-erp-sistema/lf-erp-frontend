@@ -84,7 +84,7 @@ function renderBody(co, token) {
 
   // PIX
   if (temPix) {
-    html += `<div class="pix-section ${temBoleto ? '' : 'active'}" id="abaPixSection">`;
+    html += `<div class="pix-section active" id="abaPixSection">`;
     html += `<div class="qr-wrap"><div id="qrcodeDiv"></div></div>`;
     html += `<p style="font-size:12px;color:#64748b;text-align:center;margin-bottom:8px;">Ou copie a chave PIX:</p>`;
     html += `<div class="pix-key-box" id="pixKeyBox">${esc(co.pix_copia_cola)}</div>`;
@@ -110,7 +110,7 @@ function renderBody(co, token) {
       html += `<p style="font-size:13px;color:#64748b;margin-bottom:12px;">Preencha seu nome para gerar o boleto:</p>`;
       html += `<input id="boletoNome" placeholder="Seu nome completo" style="width:100%;padding:11px 14px;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;margin-bottom:10px;font-family:Inter,sans-serif;">`;
       html += `<button class="btn btn-boleto" id="btnGerarBoleto"><i class="fa fa-barcode"></i> Gerar boleto</button>`;
-      html += `<div id="boletoResult"></div>`;
+      html += `<div id="boletoResult" role="status"></div>`;
     }
     html += `</div>`;
   }
@@ -131,8 +131,8 @@ function renderBody(co, token) {
     const act = btn.dataset.action;
     if (act === 'tab-pix') trocarAba('pix', btn);
     else if (act === 'tab-boleto') trocarAba('boleto', btn);
-    else if (act === 'copiar-pix') copiarPix();
-    else if (act === 'copiar-boleto') copiarBoleto();
+    else if (act === 'copiar-pix') copiarCodigo('pixKeyBox', btn);
+    else if (act === 'copiar-boleto') copiarCodigo('boletoLinhaBox', btn);
   });
 
   // Listener para botão gerar boleto (evita onclick inline com token)
@@ -148,9 +148,7 @@ function renderBody(co, token) {
     }, 100);
   }
 
-  // Se só tem uma opção, mostra diretamente
-  if (temPix && !temBoleto) document.getElementById('abaPixSection')?.classList.add('active');
-  if (temBoleto && !temPix) document.getElementById('abaBoletoSection')?.classList.add('active');
+
 }
 
 function trocarAba(aba, btn) {
@@ -160,27 +158,37 @@ function trocarAba(aba, btn) {
   document.getElementById(`aba${aba.charAt(0).toUpperCase()+aba.slice(1)}Section`)?.classList.add('active');
 }
 
-function copiarPix() {
-  const txt = document.getElementById('pixKeyBox')?.textContent;
-  if (!txt) return;
-  navigator.clipboard.writeText(txt).then(() => {
-    const btn = document.querySelector('.btn-pix');
-    if (btn) { btn.classList.add('btn-copied'); btn.innerHTML = '<i class="fa fa-check"></i> Copiado!'; setTimeout(() => { btn.classList.remove('btn-copied'); btn.innerHTML = '<i class="fa fa-copy"></i> Copiar código PIX'; }, 2500); }
-  });
-}
-
-function copiarTexto(txt, id) {
-  navigator.clipboard.writeText(txt).then(() => {
-    const btn = document.getElementById(id) || document.querySelector('.btn-secondary');
-    if (btn) { const orig = btn.innerHTML; btn.innerHTML = '<i class="fa fa-check"></i> Copiado!'; setTimeout(() => { btn.innerHTML = orig; }, 2000); }
-  });
+async function copiarCodigo(id, botao) {
+  const campo = document.getElementById(id);
+  if (!campo?.textContent) return;
+  let aviso = campo.parentElement.querySelector('.aviso-copia');
+  if (!aviso) {
+    aviso = document.createElement('p');
+    aviso.className = 'aviso-copia';
+    aviso.setAttribute('role', 'status');
+    botao.after(aviso);
+  }
+  try {
+    await navigator.clipboard.writeText(campo.textContent);
+    aviso.textContent = 'Código copiado.';
+  } catch {
+    const faixa = document.createRange();
+    faixa.selectNodeContents(campo);
+    const selecao = window.getSelection();
+    selecao?.removeAllRanges();
+    selecao?.addRange(faixa);
+    aviso.textContent = 'Selecione e copie o código para continuar.';
+  }
 }
 
 async function gerarBoleto(token) {
-  const nome = document.getElementById('boletoNome')?.value.trim();
-  const btn  = document.querySelector('.btn-boleto');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Gerando...'; }
-
+  const btn = document.getElementById('btnGerarBoleto');
+  if (!btn || btn.disabled) return;
+  const nome = document.getElementById('boletoNome').value.trim();
+  const result = document.getElementById('boletoResult');
+  btn.disabled = true;
+  btn.textContent = 'Gerando...';
+  result.textContent = '';
   try {
     const resp = await fetch(`${API_BASE}/checkout/p/${token}/boleto`, {
       method: 'POST',
@@ -188,38 +196,26 @@ async function gerarBoleto(token) {
       body: JSON.stringify({ nome })
     });
     const data = await resp.json();
-    const result = document.getElementById('boletoResult');
-
-    if (!data.sucesso) { if (result) result.innerHTML = `<div class="info-row" style="color:#ef4444;margin-top:8px;"><i class="fa fa-circle-xmark"></i>${esc(data.erro)}</div>`; return; }
-
-    if (data.boleto_url) {
-      if (btn) {
-        btn.disabled = false; btn.innerHTML = '<i class="fa fa-external-link"></i> Abrir boleto';
-        btn.addEventListener('click', () => {
-          const safeUrl = /^https:\/\//i.test(data.boleto_url) ? data.boleto_url : null;
-          if (safeUrl) { window.open(safeUrl, '_blank', 'noopener,noreferrer'); }
-          else { console.warn('[Checkout] boleto_url com esquema inválido:', data.boleto_url); }
-        }, { once: true });
-      }
-      if (data.boleto_linha && result) {
-        result.innerHTML = `<div class="pix-key-box" id="boletoLinhaBox" style="margin-top:12px;">${esc(data.boleto_linha)}</div>`;
-      }
+    if (!resp.ok || !data.sucesso) throw new Error(data.erro || 'Não foi possível gerar o boleto.');
+    if (!/^https:\/\//i.test(data.boleto_url || '')) throw new Error('O link do boleto não está disponível.');
+    const link = document.createElement('a');
+    link.href = data.boleto_url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = btn.className;
+    link.textContent = 'Abrir boleto';
+    btn.replaceWith(link);
+    if (data.boleto_linha) {
+      result.innerHTML = `<div class="pix-key-box" id="boletoLinhaBox">${esc(data.boleto_linha)}</div>
+        <button type="button" class="btn btn-secondary" data-action="copiar-boleto">Copiar linha digitável</button>`;
     }
+    link.focus();
   } catch (err) {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa fa-barcode"></i> Gerar boleto'; }
-    const result = document.getElementById('boletoResult');
-    if (result) result.innerHTML = `<div class="info-row" style="color:#ef4444;margin-top:8px;"><i class="fa fa-circle-xmark"></i> Erro ao gerar boleto. Tente novamente.</div>`;
-    console.error('[Checkout] gerarBoleto erro:', err?.message || err);
+    result.textContent = err.message || 'Erro ao gerar boleto. Tente novamente.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Gerar boleto';
   }
-}
-
-function copiarBoleto() {
-  const txt = document.getElementById('boletoLinhaBox')?.textContent;
-  if (!txt) return;
-  navigator.clipboard.writeText(txt).then(() => {
-    const btn = document.querySelector('.btn-secondary');
-    if (btn) { const o = btn.innerHTML; btn.innerHTML = '<i class="fa fa-check"></i> Copiado!'; setTimeout(() => { btn.innerHTML = o; }, 2000); }
-  });
 }
 
 function mostrarErro(msg) {

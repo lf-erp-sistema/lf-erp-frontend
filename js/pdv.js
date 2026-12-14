@@ -1,4 +1,5 @@
 ﻿import api from './api.js';
+import { novoIdOperacao } from './utils.js';
 import { getAuth } from './auth.js';
 import { showToast, confirmarAcao } from './feedback.js';
 import * as PdvOffline from './pdvOffline.js';
@@ -54,13 +55,19 @@ const PDVModule = {
     this.state.acrescimo = 0;
     this.state.observacao = '';
     this.resolveEmpresa();
+    this._caixaOffline = null;
+    this._chavePendencia = `lf_pdv_confirmacao:${api.getEmpresaId()}:${getAuth()?.user?.id || getAuth()?.user?.usuario}`;
+    this._pendencia = JSON.parse(sessionStorage.getItem(this._chavePendencia) || 'null');
+    if (this._pendencia) Object.assign(this.state, this._pendencia.carrinhoOriginal);
     this._carregarVendasEmEspera();
     this.initClienteChannel();
     this.render();
     this.cache();
     this.renderEsperaBadge();
     this.bindLocalEvents();
+    document.getElementById('pdvConferirVenda')?.addEventListener('click', () => this.finalizarVenda());
     this.bindOfflineEvents();
+    this.exibirPendencia();
   },
 
   resolveEmpresa() {
@@ -453,7 +460,7 @@ const PDVModule = {
     document.addEventListener('keydown', (e) => {
       // Só ativa quando o PDV está visível
       const container = document.getElementById('pdvContainer');
-      if (!container || !container.offsetParent) return;
+      if (!container || !container.offsetParent || this.state.salvando || this._pendencia) return;
 
       const tag      = document.activeElement?.tagName?.toLowerCase();
       const inInput  = ['input', 'textarea', 'select'].includes(tag);
@@ -685,6 +692,8 @@ const PDVModule = {
     const atualizar = (status, texto, detalhe) => {
       if (requestId !== this._caixaStatusReqId || empresaId !== api.getEmpresaId()
         || badge !== document.getElementById('pdvCaixaStatus')) return;
+      if (status === 'open') this._caixaOffline = { empresaId, dia: this.today() };
+      if (status === 'closed' || (status === 'unknown' && navigator.onLine)) this._caixaOffline = null;
       badge.dataset.status = status;
       badge.textContent = texto;
       operador.textContent = detalhe;
@@ -700,7 +709,8 @@ const PDVModule = {
     };
     atualizar('loading', 'Consultando caixa', 'Verificando a sessão atual');
     if (!navigator.onLine) {
-      atualizar('unknown', 'Caixa não verificado', 'Sem conexão para consultar');
+      if (this.podeEnfileirarOffline()) atualizar('offline', 'Caixa em modo offline', 'Vendas ficarão na fila deste dispositivo');
+      else atualizar('unknown', 'Caixa não verificado', 'Sem conexão para consultar');
       return;
     }
     try {
@@ -721,6 +731,10 @@ const PDVModule = {
     if (!container) return;
 
     container.innerHTML = `
+      <div id="pdvConfirmacaoPendente" class="module-card hidden" role="status">
+        <p>Uma venda aguarda confirmação do servidor. Confira o resultado antes de iniciar outra venda.</p>
+        <button type="button" class="btn btn-primary" id="pdvConferirVenda">Conferir venda pendente</button>
+      </div>
       <div class="pdv-v2">
 
         <!-- ── Cabeçalho ─────────────────────────────────────────────────── -->
@@ -1106,7 +1120,10 @@ const PDVModule = {
   },
 
   async postVenda(payload) {
-    return api.createVenda(payload);
+    const result = await api.createVenda(payload);
+    const id = Number(result?.venda_id || result?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('O servidor ainda não confirmou o número da venda.');
+    return result;
   },
 
   renderClientes() {
@@ -1345,7 +1362,7 @@ const PDVModule = {
     }
 
     // Ajusta o valor da Ãºnica forma de pagamento quando total muda e só hÃ¡ uma
-    if (this.state.pagamentos.length === 1) {
+    if (!this._pendencia && this.state.pagamentos.length === 1) {
       this.state.pagamentos[0].valor = total;
     }
     this.renderPagamentos();
@@ -1359,8 +1376,12 @@ const PDVModule = {
   // na mesma máquina do caixa).
 
   initClienteChannel() {
-    if (this._clienteChannel || !('BroadcastChannel' in window)) return;
-    this._clienteChannel = new BroadcastChannel('lf_pdv_cliente');
+    if (!('BroadcastChannel' in window)) return;
+    if (this._clienteChannel && this._canalEscopo === this._chavePendencia) return;
+    this._clienteChannel?.close();
+    this._canalEscopo = this._chavePendencia;
+    this._visorId = novoIdOperacao();
+    this._clienteChannel = new BroadcastChannel(`lf_pdv_cliente:${this._visorId}`);
     this._clienteChannel.onmessage = (event) => {
       // A tela do cliente avisa quando abre/recarrega, para receber o estado
       // atual mesmo se tiver sido aberta no meio de uma venda já em andamento.
@@ -1373,7 +1394,7 @@ const PDVModule = {
       this.showMessage('Seu navegador não suporta a tela do cliente.', 'error');
       return;
     }
-    window.open('./pdv-cliente.html', 'lf_pdv_cliente_display', 'width=900,height=650');
+    window.open(`./pdv-cliente.html#${this._visorId}`, `lf_pdv_cliente_${this._visorId}`, 'width=900,height=650');
   },
 
   // ── Resumo do dia ao vivo (faturamento, vendas, ticket médio) ────────────
@@ -1519,7 +1540,7 @@ const PDVModule = {
               </select>
               <input type="date" class="pdv-split-vencimento form-control" data-idx="${i}"
                 min="${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' })}"
-                value="${p.vencimento || ''}" placeholder="1Âº vencimento" />
+                value="${p.vencimento || ''}" placeholder="1º vencimento" />
             </div>` : ''}
           ${this.state.pagamentos.length > 1
             ? `<button type="button" class="pdv-split-remove" data-idx="${i}" title="Remover" aria-label="Remover">
@@ -2067,27 +2088,60 @@ const PDVModule = {
   },
 
 
+  podeEnfileirarOffline() {
+    return Boolean(this._caixaOffline && this._caixaOffline.empresaId === api.getEmpresaId()
+      && this._caixaOffline.dia === this.today());
+  },
+
+  exibirPendencia() {
+    const painel = document.getElementById('pdvConfirmacaoPendente');
+    if (!painel) return;
+    painel.classList.toggle('hidden', !this._pendencia);
+    const editor = painel.nextElementSibling;
+    if (editor) editor.inert = Boolean(this._pendencia || this.state.salvando);
+    const conferir = document.getElementById('pdvConferirVenda');
+    if (conferir) conferir.disabled = Boolean(this.state.salvando || !navigator.onLine);
+  },
+
+  limparPendencia() {
+    sessionStorage.removeItem(this._chavePendencia);
+    this._pendencia = null;
+    this.exibirPendencia();
+  },
+
   async finalizarVenda() {
     if (this.state.salvando) return;
-    this.state.salvando = true; // set before first async to prevent race condition on double-click
-
-    if (!this.state.carrinho.length) {
+    this.state.salvando = true;
+    this.exibirPendencia();
+    try {
+      await this.processarFinalizacao();
+    } catch (error) {
+      this.showMessage(this.buildFriendlyError(error), 'error');
+    } finally {
       this.state.salvando = false;
+      this.setLoading(false);
+      this.exibirPendencia();
+      if (this.el.finalizarBtn) this.el.finalizarBtn.innerHTML = '<i class="fa-solid fa-check"></i> Finalizar venda';
+    }
+  },
+
+  async processarFinalizacao() {
+    if (!this.state.carrinho.length) {
       this.showMessage('Adicione pelo menos um produto ao carrinho.', 'error');
       return;
     }
-
-    try {
-      const sessao = await api.getCaixaSessaoAtiva();
-      if (!sessao?.sessao) {
-        this.state.salvando = false;
+    const offline = !navigator.onLine;
+    if (offline && (this._pendencia || !this.podeEnfileirarOffline())) {
+      this.showMessage('Reconecte para verificar a venda e o caixa antes de finalizar.', 'warning');
+      return;
+    }
+    if (!offline && !this._pendencia) {
+      const caixa = await api.getCaixaSessaoAtiva();
+      if (!caixa?.sessao) {
+        this._caixaOffline = null;
         this.showMessage('Abra o caixa antes de registrar uma venda.', 'error');
         return;
       }
-    } catch {
-      this.state.salvando = false;
-      this.showMessage('Não foi possível verificar o caixa. Tente novamente.', 'error');
-      return;
     }
 
     const subtotal = Math.round(this.getSubtotal() * 100) / 100;
@@ -2100,21 +2154,20 @@ const PDVModule = {
       return;
     }
 
-    if (desconto > 0 && subtotal > 0 && desconto > subtotal * 0.5) {
+    if (!this._pendencia && desconto > 0 && subtotal > 0 && desconto > subtotal * 0.5) {
       const pct = Math.round((desconto / subtotal) * 100);
       if (!(await confirmarAcao(`Desconto de ${this.toCurrency(desconto)} (${pct}% do subtotal). Confirmar?`, 'Confirmar', 'warning'))) return;
     }
 
-    // ValidaÃ§Ã£o do split
-    const restante = this.getPagamentoRestante();
-    if (restante > 0.01) {
-      this.showMessage(`Faltam ${this.toCurrency(restante)} para cobrir o total.`, 'error');
+    // Compara valores arredondados em centavos.
+    const restanteCentavos = Math.round(this.getPagamentoRestante() * 100);
+    if (restanteCentavos > 0) {
+      this.showMessage(`Faltam ${this.toCurrency(restanteCentavos / 100)} para cobrir o total.`, 'error');
       return;
     }
-    // Snapshot antes de qualquer mutação em pagamentos para rollback em caso de erro
-    const pagamentosSnapshot = JSON.parse(JSON.stringify(this.state.pagamentos));
+    let pagamentos = this.state.pagamentos;
 
-    const troco = restante < -0.01 ? Math.abs(restante) : 0;
+    const troco = Math.max(0, -restanteCentavos) / 100;
     if (troco > 0) {
       const todosDinheiro = this.state.pagamentos.every((p) => p.forma === 'Dinheiro');
       if (!todosDinheiro) {
@@ -2123,7 +2176,7 @@ const PDVModule = {
       }
       // Troco em Dinheiro: subtrai do primeiro pagamento em Dinheiro apenas
       let trocoRestante = troco;
-      this.state.pagamentos = this.state.pagamentos.map((p) => {
+      pagamentos = pagamentos.map((p) => {
         if (p.forma === 'Dinheiro' && trocoRestante > 0) {
           const valorAtual = Number(p.valor || 0);
           const deducao = Math.min(trocoRestante, valorAtual);
@@ -2164,12 +2217,10 @@ const PDVModule = {
       ? (outrosPagamentos > 0 ? 'parcial' : 'pendente')
       : 'pago';
 
-    const idempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
-    const payload = {
+    const payload = this._pendencia?.payload || {
       empresa: this.state.empresa,
       empresa_id: api.getEmpresaId() || null,
-      idempotency_key: idempotencyKey,
+      idempotency_key: novoIdOperacao(),
       cliente_id: this.state.clienteId ? Number(this.state.clienteId) : null,
       cliente_nome: this.state.clienteNome || '',
       itens: this.state.carrinho.map((item) => {
@@ -2191,7 +2242,7 @@ const PDVModule = {
       total,
       troco,
       pagamento: pagamentoPrincipal,
-      pagamentos: this.state.pagamentos.map((p) => ({
+      pagamentos: pagamentos.map((p) => ({
         forma: p.forma,
         valor: Number(p.valor || 0),
         parcelas: Number(p.parcelas || 1),
@@ -2204,37 +2255,24 @@ const PDVModule = {
       conta_receber: null
     };
 
-    // Offline — salvar na fila local
-    if (!navigator.onLine) {
-      this.state.salvando = true;
-      this.setLoading(true);
-      if (this.el.finalizarBtn) {
-        this.el.finalizarBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Salvando offline...';
-      }
-      try {
-        const pendingId = await PdvOffline.salvarVendaPendente(payload);
-        const msg = pendingId
-          ? `Venda salva offline (fila #${pendingId}). Será enviada quando a conexão retornar.`
-          : 'Venda salva offline. Será enviada quando a conexão retornar.';
-        this.setFeedback(msg, 'warning');
-        showToast(msg, 'warning');
-        this.resetVenda();
-        await this.load();
-      } catch {
-        this.setFeedback('Erro ao salvar a venda offline.', 'error');
-        showToast('Não foi possível salvar a venda offline.', 'error');
-      } finally {
-        this.state.salvando = false;
-        this.setLoading(false);
-        if (this.el.finalizarBtn) {
-          this.el.finalizarBtn.innerHTML = '<i class="fa-solid fa-check"></i> Finalizar venda';
-        }
-      }
+    this.setLoading(true);
+    if (offline) {
+      const pendingId = await PdvOffline.salvarVendaPendente(payload);
+      if (!pendingId) throw new Error('Não foi possível gravar a venda neste dispositivo.');
+      this.resetVenda();
+      showToast(`Venda salva offline (fila #${pendingId}).`, 'warning');
+      await this.load();
       return;
     }
 
-    this.state.salvando = true;
-    this.setLoading(true);
+    const conferindo = Boolean(this._pendencia);
+    if (!conferindo) {
+      const { carrinho, pagamentos, desconto, acrescimo, observacao, clienteId, clienteNome, _fidelidade } = this.state;
+      const pendencia = { payload, carrinhoOriginal: { carrinho, pagamentos, desconto, acrescimo, observacao, clienteId, clienteNome, _fidelidade } };
+      sessionStorage.setItem(this._chavePendencia, JSON.stringify(pendencia));
+      this._pendencia = pendencia;
+    }
+    this.exibirPendencia();
     this.setFeedback('Finalizando venda...', 'info');
 
     if (this.el.finalizarBtn) {
@@ -2296,7 +2334,7 @@ const PDVModule = {
         desconto,
         acrescimo,
         total,
-        pagamentos: this.state.pagamentos.map((p) => ({ forma: p.forma, valor: Number(p.valor || 0) })),
+        pagamentos: payload.pagamentos.map((p) => ({ forma: p.forma, valor: p.valor })),
         troco,
         observacao: this.state.observacao || ''
       };
@@ -2304,11 +2342,11 @@ const PDVModule = {
       this._clienteChannel?.postMessage({ tipo: 'venda_finalizada', total, troco });
       this.carregarResumoDoDia();
 
+      this.limparPendencia();
       this.resetVenda();
       await this.load();
     } catch (error) {
-      // Restaura pagamentos ao estado pré-mutação para permitir retry correto
-      if (pagamentosSnapshot) this.state.pagamentos = pagamentosSnapshot;
+      if (!conferindo && [400, 403, 404, 409, 422].includes(error.status)) this.limparPendencia();
       console.error('Erro ao finalizar venda:', error);
       const message = this.buildFriendlyError(error);
       this.setFeedback(message, 'error');
@@ -2320,13 +2358,6 @@ const PDVModule = {
             this.filterProdutos(this.el.buscaProduto?.value || '');
           }
         }).catch(() => {});
-      }
-    } finally {
-      this.state.salvando = false;
-      this.setLoading(false);
-
-      if (this.el.finalizarBtn) {
-        this.el.finalizarBtn.innerHTML = '<i class="fa-solid fa-check"></i> Finalizar venda';
       }
     }
   },
@@ -3222,7 +3253,7 @@ const PDVModule = {
     const btn = document.getElementById('pdvFinalizarBtn');
     if (!btn) return;
     const status = document.getElementById('pdvCaixaStatus')?.dataset.status;
-    btn.disabled = Boolean(this._carregando || !this.state.carrinho.length || status === 'closed' || status === 'loading');
+    btn.disabled = Boolean(this._carregando || !this.state.carrinho.length || status === 'closed' || status === 'loading' || (!navigator.onLine && !this.podeEnfileirarOffline()));
   },
 
   setLoading(value) {
@@ -3281,28 +3312,47 @@ const PDVModule = {
 
   async syncPendentesIfOnline() {
     if (!navigator.onLine) return 0;
+    const empresaId = api.getEmpresaId();
+    if (this._syncFila?.empresaId === empresaId) return this._syncFila.promise;
+    const promise = this.enviarFila(empresaId).finally(() => {
+      if (this._syncFila?.promise === promise) this._syncFila = null;
+    });
+    this._syncFila = { empresaId, promise };
+    return promise;
+  },
+
+  async enviarFila(empresaId) {
     const pendentes = await PdvOffline.getVendasPendentes();
     if (!pendentes.length) return 0;
 
     let sincronizadas = 0;
     let erros = 0;
+    let aguardandoRemocao = 0;
 
     for (const venda of pendentes) {
+      if (api.getEmpresaId() !== empresaId) break;
       try {
         const { id: localId, _queued_at, ...rest } = venda;
         const payload = {
           ...rest,
-          idempotency_key: rest.idempotency_key || `offline-sync-${localId}-${_queued_at || Date.now()}`
+          idempotency_key: rest.idempotency_key || `offline-sync-${localId}-${_queued_at || empresaId}`
         };
         await this.postVenda(payload);
-        await PdvOffline.removerVendaPendente(localId);
-        sincronizadas++;
+        try {
+          await PdvOffline.removerVendaPendente(localId, empresaId);
+          sincronizadas++;
+        } catch {
+          aguardandoRemocao++;
+        }
       } catch (err) {
         console.error('[PDV Sync] Erro ao sincronizar venda pendente:', err.message || err);
         erros++;
       }
     }
 
+    if (aguardandoRemocao) {
+      showToast(`${aguardandoRemocao} venda(s) confirmada(s) no servidor aguardando baixa na fila local.`, 'warning');
+    }
     if (sincronizadas > 0) {
       showToast(`${sincronizadas} venda(s) offline sincronizada(s) com sucesso!`, 'success');
     }
@@ -3316,9 +3366,16 @@ const PDVModule = {
   bindOfflineEvents() {
     if (this._offlineBound) return;
     this._offlineBound = true;
+    window.addEventListener('lferp:data-changed', event => {
+      if (event.detail?.recurso === 'caixa') {
+        this._caixaOffline = null;
+        this.carregarStatusCaixa();
+      }
+    });
     window.addEventListener('online', async () => {
       if (!api.getAuthToken()) return;
       this.updateOfflineIndicator(true);
+      this.exibirPendencia();
       showToast('Conexão restaurada. Sincronizando vendas pendentes...', 'success');
       await this.syncPendentesIfOnline().catch(() => {});
       await this.load();
@@ -3326,7 +3383,9 @@ const PDVModule = {
 
     window.addEventListener('offline', () => {
       this.updateOfflineIndicator(false);
-      showToast('Sem conexão. Modo offline ativado — vendas serão salvas localmente.', 'warning');
+      this.carregarStatusCaixa();
+      this.exibirPendencia();
+      showToast(this.podeEnfileirarOffline() ? 'Sem conexão. As vendas ficarão na fila local.' : 'Sem conexão. Reconecte para verificar o caixa antes de finalizar.', 'warning');
     });
   },
 

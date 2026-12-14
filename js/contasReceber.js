@@ -343,98 +343,103 @@ function exportarCSV() {
   showMessage(`${contas.length} conta(s) exportada(s).`, 'success');
 }
 
-async function baixarEmLote(ids, dataPagamento, formaPagamento) {
+async function baixarEmLote(contas, dataPagamento, formaPagamento) {
   let ok = 0, erros = 0;
-  for (const id of ids) {
+  for (const conta of contas) {
     try {
-      const conta = state.contas.find(c => String(c.id) === String(id));
-      await api.baixarContaReceber(id, {
-        valor_pago: Number(conta?.valor || 0),
+      await api.baixarContaReceber(conta.id, {
+        valor_pago: Number(conta.valor),
         data_pagamento: dataPagamento,
         forma_pagamento: formaPagamento
       });
       ok++;
-      // patch local
-      const idx = state.contas.findIndex(c => String(c.id) === String(id));
-      if (idx !== -1) state.contas[idx].status = 'pago';
+      conta.status = 'pago';
     } catch { erros++; }
   }
   return { ok, erros };
 }
 
-function abrirModalBaixaLote(ids) {
-  document.getElementById('crLoteModal')?.remove();
-  const hoje = todayFortaleza();
-  const modal = document.createElement('div');
+function abrirModalBaixaLote(contas) {
+  if (document.getElementById('crLoteModal')) return;
+  _injectCrNcStyles();
+  const totalCentavos = contas.reduce((total, conta) => total + Math.round(Number(conta.valor) * 100), 0);
+  const linhas = contas.map(conta => `
+    <li>
+      <div>
+        <strong>${escapeHtml(conta.cliente_nome || conta.cliente_nome_manual || 'Cliente não informado')}</strong>
+        <small>Título #${escapeHtml(conta.id)} · Venc. ${escapeHtml(formatDate(conta.data_vencimento))}</small>
+      </div>
+      <span>${formatCurrency(conta.valor)}</span>
+    </li>`).join('');
+  const modal = document.createElement('dialog');
   modal.id = 'crLoteModal';
-  modal.className = 'modal-overlay cr-detail-overlay';
+  modal.setAttribute('aria-labelledby', 'crLoteTitulo');
   modal.innerHTML = `
-    <div class="modal-card cr-detail-card cr-bx-card">
-      <div class="cr-detail-header">
-        <div>
-          <span class="cr-detail-eyebrow">Baixa em lote</span>
-          <h3>${ids.length} conta${ids.length !== 1 ? 's' : ''} selecionada${ids.length !== 1 ? 's' : ''}</h3>
-        </div>
-        <button class="icon-button" type="button" id="fecharCrLote" title="Fechar" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
+    <header class="cr-lote-cabecalho">
+      <h2 id="crLoteTitulo">Recebimento em lote</h2>
+      <button class="icon-button" type="button" id="fecharCrLote" aria-label="Fechar" autofocus>
+        <span aria-hidden="true">×</span>
+      </button>
+    </header>
+    <div class="cr-lote-corpo">
+      <div class="cr-lote-total">
+        <span>Total a receber</span>
+        <strong>${formatCurrency(totalCentavos / 100)}</strong>
       </div>
-      <div class="cr-detail-body cr-bx-body">
-        <div class="cr-bx-section">
-          <p class="cr-bx-section-title">Recebimento em Lote</p>
-          <div class="cr-bx-card-group">
-            <div class="cr-bx-cells-2col">
-              <div class="cr-bx-cell">
-                <span class="cr-bx-cell-ico cr-bx-cell-ico--blue"><i class="fa-solid fa-calendar-days"></i></span>
-                <div class="cr-bx-cell-content">
-                  <label class="cr-bx-lbl" for="crLoteData">Data</label>
-                  <input type="date" id="crLoteData" class="cr-bx-cell-input" value="${hoje}">
-                </div>
-              </div>
-              <div class="cr-bx-cell">
-                <span class="cr-bx-cell-ico"><i class="fa-solid fa-credit-card"></i></span>
-                <div class="cr-bx-cell-content">
-                  <label class="cr-bx-lbl" for="crLoteForma">Forma</label>
-                  <select id="crLoteForma" class="cr-bx-cell-input">
-                    <option value="dinheiro">Dinheiro</option>
-                    <option value="pix">PIX</option>
-                    <option value="cartao_debito">Cartão Débito</option>
-                    <option value="cartao_credito">Cartão Crédito</option>
-                    <option value="transferencia">Transferência</option>
-                    <option value="boleto">Boleto</option>
-                    <option value="promissoria">Promissória</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="cr-detail-footer">
-        <button class="btn btn-success" type="button" id="confirmarCrLote">
-          <i class="fa-solid fa-check-double"></i> Confirmar recebimento
-        </button>
-        <button class="btn btn-light" type="button" id="cancelarCrLote">Cancelar</button>
-      </div>
-    </div>`;
+      <form id="crLoteForm" class="cr-lote-campos">
+        <label for="crLoteData">Data do recebimento
+          <input type="date" id="crLoteData" value="${todayFortaleza()}" required>
+        </label>
+        <label for="crLoteForma">Forma de pagamento
+          <select id="crLoteForma" required>
+            <option value="dinheiro">Dinheiro</option>
+            <option value="pix">PIX</option>
+            <option value="cartao_debito">Cartão de débito</option>
+            <option value="cartao_credito">Cartão de crédito</option>
+            <option value="transferencia">Transferência</option>
+            <option value="boleto">Boleto</option>
+            <option value="promissoria">Promissória</option>
+          </select>
+        </label>
+      </form>
+      <section aria-labelledby="crLoteContagem">
+        <h3 id="crLoteContagem">${contas.length} ${contas.length === 1 ? 'conta a receber' : 'contas a receber'}</h3>
+        <ul class="cr-lote-contas">${linhas}</ul>
+      </section>
+    </div>
+    <footer class="cr-lote-rodape">
+      <button class="btn btn-light" type="button" id="cancelarCrLote">Cancelar</button>
+      <button class="btn btn-primary" type="submit" id="confirmarCrLote" form="crLoteForm">Confirmar recebimento</button>
+    </footer>`;
+  const formulario = modal.querySelector('form');
+  const confirmar = modal.querySelector('#confirmarCrLote');
+  const cancelar = modal.querySelector('#cancelarCrLote');
+  const fechar = modal.querySelector('#fecharCrLote');
   document.body.appendChild(modal);
-  enhanceSelect(modal.querySelector('#crLoteForma'));
-  const fechar = () => modal.remove();
-  document.getElementById('fecharCrLote')?.addEventListener('click', fechar);
-  document.getElementById('cancelarCrLote')?.addEventListener('click', fechar);
-  modal.addEventListener('click', e => { if (e.target === modal) fechar(); });
-  document.getElementById('confirmarCrLote')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    if (btn.disabled) return;
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processando...';
-    const data  = document.getElementById('crLoteData')?.value || hoje;
-    const forma = document.getElementById('crLoteForma')?.value || 'dinheiro';
-    const { ok, erros } = await baixarEmLote(ids, data, forma);
-    fechar();
+  modal.addEventListener('close', () => modal.remove(), { once: true });
+  modal.addEventListener('cancel', event => { if (confirmar.disabled) event.preventDefault(); });
+  fechar.addEventListener('click', () => modal.close());
+  cancelar.addEventListener('click', () => modal.close());
+  modal.addEventListener('click', event => {
+    if (event.target !== modal || confirmar.disabled) return;
+    const rect = modal.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+  });
+  formulario.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (confirmar.disabled) return;
+    const data = formulario.querySelector('#crLoteData');
+    const forma = formulario.querySelector('#crLoteForma');
+    for (const controle of [confirmar, cancelar, fechar, data, forma]) controle.disabled = true;
+    confirmar.textContent = 'Registrando…';
+    const { ok, erros } = await baixarEmLote(contas, data.value, forma.value);
+    modal.close();
     state.selecionadas.clear();
     _atualizarBarraLote();
     await recarregar();
-    showMessage(`${ok} recebida(s)${erros ? `, ${erros} erro(s)` : ''}.`, ok > 0 ? 'success' : 'error');
+    showMessage(`${ok} recebida(s)${erros ? `, ${erros} erro(s)` : ''}.`, erros ? 'error' : 'success');
   });
+  modal.showModal();
 }
 
 function resumoSelecao() {
@@ -1549,12 +1554,11 @@ function bindEventos() {
   // Baixar em lote
   document.getElementById('btnBaixarLote')?.addEventListener('click', () => {
     if (!state.selecionadas.size) return;
-    const abertasIds = [...state.selecionadas].filter(id => {
-      const c = state.contas.find(x => String(x.id) === id);
-      return c && normalizarStatus(c.status) !== 'pago';
-    });
-    if (!abertasIds.length) { showMessage('Todas as contas selecionadas já estão pagas.', 'error'); return; }
-    abrirModalBaixaLote(abertasIds);
+    const abertas = state.contas.filter(conta =>
+      state.selecionadas.has(String(conta.id)) && normalizarStatus(conta.status) !== 'pago'
+    );
+    if (!abertas.length) { showMessage('Todas as contas selecionadas já estão pagas.', 'error'); return; }
+    abrirModalBaixaLote(abertas);
   });
 
   document.getElementById('btnLimparLote')?.addEventListener('click', () => {
@@ -4307,6 +4311,44 @@ function _injectCrNcStyles() {
       .cr-nc-cells-2col .cr-nc-cell:first-child { border-right: none; border-bottom: 1px solid var(--border); }
       .cr-nc-cells-3col { grid-template-columns: 1fr; }
       .cr-nc-cells-3col .cr-nc-cell:not(:last-child) { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+
+    #crLoteModal {
+      box-sizing: border-box; width: min(36rem, calc(100% - 24px)); min-width: 0;
+      max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+      margin: auto; padding: 0; overflow: hidden; color: var(--text);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, .22);
+    }
+    #crLoteModal[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+    #crLoteModal::backdrop { background: rgba(15, 23, 42, .5); }
+    .cr-lote-cabecalho, .cr-lote-rodape { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+    .cr-lote-cabecalho { justify-content: space-between; border-bottom: 1px solid var(--border); }
+    .cr-lote-cabecalho h2 { margin: 0; font-size: 1.18rem; line-height: 1.3; }
+    .cr-lote-cabecalho .icon-button { flex-shrink: 0; font-size: 1.4rem; }
+    .cr-lote-corpo { padding: 18px 20px; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 18px; }
+    .cr-lote-total { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+      padding: 12px 14px; border-radius: 12px; background: var(--primary-soft); }
+    .cr-lote-total span, .cr-lote-campos label, #crLoteContagem { font-size: .88rem; font-weight: 650; }
+    .cr-lote-total strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+    .cr-lote-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .cr-lote-campos label { display: grid; gap: 5px; min-width: 0; }
+    .cr-lote-campos :is(input, select) { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 44px;
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background-color: var(--surface);
+      color: var(--text); font: inherit; font-weight: 500; }
+    #crLoteContagem { margin: 0 0 4px; }
+    .cr-lote-contas { list-style: none; margin: 0; padding: 0; }
+    .cr-lote-contas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+      padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
+    .cr-lote-contas li:last-child { border-bottom: 0; }
+    .cr-lote-contas strong, .cr-lote-contas small { display: block; overflow-wrap: anywhere; }
+    .cr-lote-contas small { margin-top: 2px; color: var(--text-muted); }
+    .cr-lote-contas li > span { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .cr-lote-rodape { border-top: 1px solid var(--border); justify-content: flex-end; flex-wrap: wrap; }
+    @media (max-width: 460px) {
+      .cr-lote-campos { grid-template-columns: minmax(0, 1fr); }
+      .cr-lote-cabecalho, .cr-lote-rodape, .cr-lote-corpo { padding: 12px 14px; }
+      .cr-lote-rodape .btn { min-width: 0; }
     }
 
     /* ── Baixa modal (cr-bx-*) ── */

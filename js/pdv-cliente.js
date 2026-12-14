@@ -5,7 +5,7 @@
  * a janela do PDV publica, esta janela só escuta e renderiza.
  */
 (function () {
-  const CANAL = 'lf_pdv_cliente';
+  const visorId = location.hash.slice(1);
   const OBRIGADO_DURACAO_MS = 8000;
 
   let obrigadoTimer = null;
@@ -107,7 +107,11 @@
       return;
     }
 
-    const canal = new BroadcastChannel(CANAL);
+    if (!/^(?:[a-f0-9]{32}|[a-f0-9-]{36})$/i.test(visorId)) {
+      document.querySelector('header p').textContent = 'Abra o visor pelo menu do PDV que deseja acompanhar.';
+      return;
+    }
+    const canal = new BroadcastChannel(`lf_pdv_cliente:${visorId}`);
     canal.onmessage = (event) => {
       const msg = event.data || {};
       if (msg.tipo === 'carrinho') renderCarrinho(msg);
