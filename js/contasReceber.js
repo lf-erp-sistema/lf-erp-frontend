@@ -2184,6 +2184,7 @@ function abrirModalBaixaConta(conta) {
   `;
 
   document.body.appendChild(modal);
+  enhanceSelect(modal.querySelector('#crBaixaForma'));
 
   document.getElementById('fecharCrBaixa')?.addEventListener('click', () => modal.remove());
   document.getElementById('cancelarCrBaixa')?.addEventListener('click', () => modal.remove());
@@ -4381,9 +4382,26 @@ function _injectCrNcStyles() {
       color: var(--text); font: inherit; font-weight: 600;
     }
     #crBaixaModal .cr-bx-valor { font-size: 1rem !important; }
-    #crBaixaModal select.cr-bx-cell-input {
-      appearance: auto; -webkit-appearance: menulist; background-image: none; padding-right: 8px !important;
+    #crBaixaModal input[type="date"] {
+      padding-left: 40px !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M16 3v4M8 3v4M3 10h18'/%3E%3C/svg%3E") !important;
+      background-position: 12px center !important; background-repeat: no-repeat !important;
+      color-scheme: light;
     }
+    :root[data-theme="dark"] #crBaixaModal input[type="date"] { color-scheme: dark; }
+    #crBaixaModal .premium-select { width: 100%; }
+    #crBaixaModal .premium-select__trigger {
+      min-height: 46px; border-color: var(--border); border-radius: 10px;
+      padding: 8px 12px; text-align: left; font-weight: 600; color: var(--text);
+    }
+    #crBaixaModal .premium-select__trigger::before { display: none; }
+    #crBaixaModal .premium-select__trigger::after { content: '⌄'; color: var(--primary); font-size: 1.2rem; }
+    #crBaixaModal .premium-select__trigger:focus-visible,
+    #crBaixaModal .cr-bx-cell-input:focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
+    #crBaixaModal .premium-select__menu {
+      top: auto; bottom: calc(100% + 6px); z-index: 2; max-height: min(220px, 35vh);
+    }
+    #crBaixaModal .premium-select__option { text-align: left; }
     #crBaixaModal .cr-bx-obs { min-height: 76px; resize: vertical; }
     #crBaixaModal .cr-detail-footer {
       display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end;
