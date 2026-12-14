@@ -4351,23 +4351,48 @@ function _injectCrNcStyles() {
       .cr-lote-rodape .btn { min-width: 0; }
     }
 
-    #crBaixaModal .cr-bx-card { height: auto; max-height: calc(100dvh - 24px); }
-    #crBaixaModal .cr-bx-body { flex: 0 1 auto; }
-    #crBaixaModal .cr-bx-card-group { overflow: visible; }
-    #crBaixaModal .cr-bx-cell { min-width: 0; }
-    #crBaixaModal .cr-bx-cell-input {
-      box-sizing: border-box; min-height: 44px; border: 1px solid var(--border) !important;
-      border-radius: 10px; padding: 8px 10px !important; background-color: var(--surface) !important;
+    #crBaixaModal .cr-bx-card {
+      width: min(96vw, 520px) !important; height: auto; max-height: calc(100dvh - 24px);
     }
+    #crBaixaModal .cr-detail-header {
+      padding: 20px 24px 16px; border-bottom: 1px solid var(--border);
+    }
+    #crBaixaModal .cr-detail-header h3 { margin: 0 0 4px; }
+    #crBaixaModal .cr-detail-header p { margin: 0; }
+    #crBaixaModal .cr-bx-body { flex: 0 1 auto; padding: 20px 24px 24px; gap: 18px; }
+    #crBaixaModal .cr-bx-section { padding: 0; }
+    #crBaixaModal .cr-bx-section-title { margin: 0 0 10px; }
+    #crBaixaModal .cr-bx-card-group { border: 0; border-radius: 0; overflow: visible; }
+    #crBaixaModal .cr-bx-cells-2col {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; border: 0; margin-bottom: 14px;
+    }
+    #crBaixaModal .cr-bx-cell, #crBaixaModal .cr-bx-cells-2col .cr-bx-cell:first-child {
+      display: block; min-width: 0; padding: 0; border: 0; background: transparent;
+    }
+    #crBaixaModal .cr-bx-cell-ico { display: none; }
+    #crBaixaModal .cr-bx-lbl {
+      margin-bottom: 6px; font-size: .8rem; font-weight: 650;
+      text-transform: none; letter-spacing: 0; color: var(--text);
+    }
+    #crBaixaModal .cr-bx-cell-input {
+      box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 46px;
+      border: 1px solid var(--border) !important; border-radius: 10px;
+      padding: 8px 12px !important; background-color: var(--surface) !important;
+      color: var(--text); font: inherit; font-weight: 600;
+    }
+    #crBaixaModal .cr-bx-valor { font-size: 1rem !important; }
     #crBaixaModal select.cr-bx-cell-input {
       appearance: auto; -webkit-appearance: menulist; background-image: none; padding-right: 8px !important;
     }
+    #crBaixaModal .cr-bx-obs { min-height: 76px; resize: vertical; }
+    #crBaixaModal .cr-detail-footer {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end;
+      padding: 14px 24px; border-top: 1px solid var(--border);
+    }
     @media (max-width: 480px) {
       #crBaixaModal .cr-bx-cells-2col { grid-template-columns: minmax(0, 1fr); }
-      #crBaixaModal .cr-bx-cells-2col .cr-bx-cell:first-child {
-        border-right: 0; border-bottom: 1px solid var(--border);
-      }
-      #crBaixaModal .cr-detail-footer { flex-wrap: wrap; }
+      #crBaixaModal .cr-detail-header, #crBaixaModal .cr-detail-footer { padding: 14px 18px; }
+      #crBaixaModal .cr-bx-body { padding: 16px 18px 20px; }
     }
 
     /* ── Baixa modal (cr-bx-*) ── */
