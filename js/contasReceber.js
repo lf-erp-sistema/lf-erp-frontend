@@ -2141,10 +2141,14 @@ function abrirModalBaixaConta(conta) {
                 <span class="cr-bx-cell-ico cr-bx-cell-ico--blue"><i class="fa-solid fa-calendar-days"></i></span>
                 <div class="cr-bx-cell-content">
                   <label class="cr-bx-lbl" for="crBaixaData">Data <span class="cr-bx-req">*</span></label>
-                  <input type="date" id="crBaixaData" class="cr-bx-cell-input" value="${hojeISO}" />
+                  <input type="hidden" id="crBaixaData" value="${hojeISO}" />
+                  <button type="button" id="crBaixaDataBotao" class="cr-baixa-data-botao" aria-expanded="false" aria-controls="crBaixaCalendario">
+                    <span>${formatDate(hojeISO)}</span><i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                  </button>
                 </div>
               </div>
             </div>
+            <div id="crBaixaCalendario" class="cr-baixa-calendario hidden" role="group" aria-label="Calendário do recebimento"></div>
             <div class="cr-bx-cell">
               <span class="cr-bx-cell-ico"><i class="fa-solid fa-credit-card"></i></span>
               <div class="cr-bx-cell-content">
@@ -2185,6 +2189,68 @@ function abrirModalBaixaConta(conta) {
 
   document.body.appendChild(modal);
   enhanceSelect(modal.querySelector('#crBaixaForma'));
+  const dataInput = modal.querySelector('#crBaixaData');
+  const dataBotao = modal.querySelector('#crBaixaDataBotao');
+  const calendario = modal.querySelector('#crBaixaCalendario');
+  let mes = dataInput.value.slice(0, 7);
+  function renderCalendario() {
+    const [ano, mesNumero] = mes.split('-').map(Number);
+    const primeiroDia = new Date(ano, mesNumero - 1, 1).getDay();
+    const quantidade = new Date(ano, mesNumero, 0).getDate();
+    const nomeMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(ano, mesNumero - 1, 1));
+    calendario.innerHTML = `
+      <div class="cr-cal-header">
+        <button type="button" data-mes="-1" aria-label="Mês anterior">‹</button>
+        <strong>${escapeHtml(nomeMes)}</strong>
+        <button type="button" data-mes="1" aria-label="Próximo mês">›</button>
+      </div>
+      <div class="cr-cal-grade">
+        ${['D','S','T','Q','Q','S','S'].map(d => `<span>${d}</span>`).join('')}
+        ${'<span></span>'.repeat(primeiroDia)}
+        ${Array.from({ length: quantidade }, (_, i) => {
+          const dia = i + 1;
+          const iso = `${mes}-${String(dia).padStart(2, '0')}`;
+          return `<button type="button" data-dia="${iso}" aria-label="${formatDate(iso)}" aria-pressed="${iso === dataInput.value}">${dia}</button>`;
+        }).join('')}
+      </div>
+      <button type="button" class="cr-cal-hoje" data-hoje>Hoje</button>`;
+  }
+  function fecharCalendario() {
+    calendario.classList.add('hidden');
+    dataBotao.setAttribute('aria-expanded', 'false');
+  }
+  dataBotao.addEventListener('click', () => {
+    const abrir = calendario.classList.contains('hidden');
+    if (abrir) {
+      mes = dataInput.value.slice(0, 7);
+      renderCalendario();
+      calendario.classList.remove('hidden');
+      dataBotao.setAttribute('aria-expanded', 'true');
+    } else fecharCalendario();
+  });
+  calendario.addEventListener('click', event => {
+    const botao = event.target.closest('button');
+    if (!botao) return;
+    if (botao.dataset.mes) {
+      const [ano, numero] = mes.split('-').map(Number);
+      const proximo = new Date(ano, numero - 1 + Number(botao.dataset.mes), 1);
+      mes = `${proximo.getFullYear()}-${String(proximo.getMonth() + 1).padStart(2, '0')}`;
+      renderCalendario();
+      calendario.querySelector(`[data-mes="${botao.dataset.mes}"]`).focus();
+      return;
+    }
+    dataInput.value = botao.hasAttribute('data-hoje') ? todayFortaleza() : botao.dataset.dia;
+    dataBotao.querySelector('span').textContent = formatDate(dataInput.value);
+    fecharCalendario();
+    dataBotao.focus();
+  });
+  modal.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !calendario.classList.contains('hidden')) {
+      event.preventDefault();
+      fecharCalendario();
+      dataBotao.focus();
+    }
+  });
 
   document.getElementById('fecharCrBaixa')?.addEventListener('click', () => modal.remove());
   document.getElementById('cancelarCrBaixa')?.addEventListener('click', () => modal.remove());
@@ -4382,13 +4448,27 @@ function _injectCrNcStyles() {
       color: var(--text); font: inherit; font-weight: 600;
     }
     #crBaixaModal .cr-bx-valor { font-size: 1rem !important; }
-    #crBaixaModal input[type="date"] {
-      padding-left: 40px !important;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M16 3v4M8 3v4M3 10h18'/%3E%3C/svg%3E") !important;
-      background-position: 12px center !important; background-repeat: no-repeat !important;
-      color-scheme: light;
+    #crBaixaModal .cr-baixa-data-botao {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--border);
+      border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
     }
-    :root[data-theme="dark"] #crBaixaModal input[type="date"] { color-scheme: dark; }
+    #crBaixaModal .cr-baixa-data-botao i { color: var(--primary); }
+    #crBaixaModal .cr-baixa-data-botao:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    #crBaixaModal .cr-baixa-calendario { margin: 0 0 14px; padding: 12px; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgba(15,23,42,.12); }
+    #crBaixaModal .cr-baixa-calendario.hidden { display: none; }
+    #crBaixaModal .cr-cal-header { display: flex; align-items: center; justify-content: space-between; text-transform: capitalize; }
+    #crBaixaModal .cr-cal-header button, #crBaixaModal .cr-cal-grade button, #crBaixaModal .cr-cal-hoje {
+      border: 0; background: transparent; color: var(--text); cursor: pointer; border-radius: 8px; font: inherit;
+    }
+    #crBaixaModal .cr-cal-header button { width: 40px; height: 40px; color: var(--primary); font-size: 1.4rem; }
+    #crBaixaModal .cr-cal-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; gap: 3px; }
+    #crBaixaModal .cr-cal-grade span { padding: 8px 0; color: var(--text-muted); font-size: .8rem; }
+    #crBaixaModal .cr-cal-grade button { min-height: 38px; }
+    #crBaixaModal .cr-cal-grade button:hover { background: var(--primary-soft); }
+    #crBaixaModal .cr-cal-grade button[aria-pressed="true"] { background: var(--primary); color: white; font-weight: 700; }
+    #crBaixaModal .cr-cal-hoje { display: block; margin: 8px 0 0 auto; padding: 8px; color: var(--primary); font-weight: 700; }
     #crBaixaModal .premium-select { width: 100%; }
     #crBaixaModal .premium-select__trigger {
       min-height: 46px; border-color: var(--border); border-radius: 10px;
@@ -4399,7 +4479,7 @@ function _injectCrNcStyles() {
     #crBaixaModal .premium-select__trigger:focus-visible,
     #crBaixaModal .cr-bx-cell-input:focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
     #crBaixaModal .premium-select__menu {
-      top: auto; bottom: calc(100% + 6px); z-index: 2; max-height: min(220px, 35vh);
+      position: static; margin-top: 6px; width: 100%; max-height: 190px; box-sizing: border-box;
     }
     #crBaixaModal .premium-select__option { text-align: left; }
     #crBaixaModal .cr-bx-obs { min-height: 76px; resize: vertical; }
