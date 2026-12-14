@@ -2101,6 +2101,7 @@ async function estornarRecebimentoParcial(lancamentoId, modal) {
 }
 
 function abrirModalBaixaConta(conta) {
+  _injectCrNcStyles();
   const modalExistente = document.getElementById('crBaixaModal');
   if (modalExistente) modalExistente.remove();
 
@@ -2183,7 +2184,6 @@ function abrirModalBaixaConta(conta) {
   `;
 
   document.body.appendChild(modal);
-  enhanceSelect(modal.querySelector('#crBaixaForma'));
 
   document.getElementById('fecharCrBaixa')?.addEventListener('click', () => modal.remove());
   document.getElementById('cancelarCrBaixa')?.addEventListener('click', () => modal.remove());
@@ -4349,6 +4349,25 @@ function _injectCrNcStyles() {
       .cr-lote-campos { grid-template-columns: minmax(0, 1fr); }
       .cr-lote-cabecalho, .cr-lote-rodape, .cr-lote-corpo { padding: 12px 14px; }
       .cr-lote-rodape .btn { min-width: 0; }
+    }
+
+    #crBaixaModal .cr-bx-card { height: auto; max-height: calc(100dvh - 24px); }
+    #crBaixaModal .cr-bx-body { flex: 0 1 auto; }
+    #crBaixaModal .cr-bx-card-group { overflow: visible; }
+    #crBaixaModal .cr-bx-cell { min-width: 0; }
+    #crBaixaModal .cr-bx-cell-input {
+      box-sizing: border-box; min-height: 44px; border: 1px solid var(--border) !important;
+      border-radius: 10px; padding: 8px 10px !important; background-color: var(--surface) !important;
+    }
+    #crBaixaModal select.cr-bx-cell-input {
+      appearance: auto; -webkit-appearance: menulist; background-image: none; padding-right: 8px !important;
+    }
+    @media (max-width: 480px) {
+      #crBaixaModal .cr-bx-cells-2col { grid-template-columns: minmax(0, 1fr); }
+      #crBaixaModal .cr-bx-cells-2col .cr-bx-cell:first-child {
+        border-right: 0; border-bottom: 1px solid var(--border);
+      }
+      #crBaixaModal .cr-detail-footer { flex-wrap: wrap; }
     }
 
     /* ── Baixa modal (cr-bx-*) ── */
